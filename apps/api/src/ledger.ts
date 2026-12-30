@@ -8,7 +8,7 @@ import { withOrganizationContext } from "./tenant-context.js";
 const text = (max: number) => z.string().trim().min(1).max(max);
 const currency = z.string().regex(/^[A-Z]{3}$/);
 const uuid = z.string().uuid();
-const amount = z.string().regex(/^-?(0|[1-9]\d{0,18})$/).refine(v => v !== "0" && BigInt(v) >= -9223372036854775808n && BigInt(v) <= 9223372036854775807n, "Nonzero signed BIGINT required");
+const amount = z.string().regex(/^-?(0|[1-9]\d{0,18})$/).refine(v => BigInt(v) !== 0n && BigInt(v) >= -9223372036854775808n && BigInt(v) <= 9223372036854775807n, "Nonzero signed BIGINT required");
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => {
   const d = new Date(v);
   return !Number.isNaN(d.valueOf()) && d.toISOString().slice(0,10) === v;
@@ -35,7 +35,7 @@ ledgerRouter.get("/:organizationId/ledger-accounts", ...read, async (req,res) =>
   const {organizationId} = membership(res);
   const {cursor,limit} = q.data;
   const rows = await withOrganizationContext(prisma, organizationId, tx => tx.ledgerAccount.findMany({
-    where:{organizationId}, orderBy:{id:"asc"}, take:limit+1, ...(cursor ? {cursor:{id:cursor},skip:1}:{}), select:accountSelect,
+    where:{organizationId,...(cursor ? {id:{gt:cursor}}:{})}, orderBy:{id:"asc"}, take:limit+1, select:accountSelect,
   }));
   const hasMore = rows.length > limit; const accounts = rows.slice(0,limit);
   res.json({accounts,nextCursor:hasMore ? accounts.at(-1)?.id : null});
@@ -59,8 +59,7 @@ ledgerRouter.get("/:organizationId/ledger-transactions", ...read, async (req,res
   const {organizationId} = membership(res);
   const {cursor,limit,accountId} = q.data;
   const rows = await withOrganizationContext(prisma, organizationId, tx => tx.ledgerTransaction.findMany({
-    where:{organizationId,...(accountId ? {ledgerAccountId:accountId}:{})},orderBy:{id:"asc"},take:limit+1,
-    ...(cursor ? {cursor:{id:cursor},skip:1}:{}),select:transactionSelect,
+    where:{organizationId,...(accountId ? {ledgerAccountId:accountId}:{}),...(cursor ? {id:{gt:cursor}}:{})},orderBy:{id:"asc"},take:limit+1,select:transactionSelect,
   }));
   const hasMore = rows.length > limit; const transactions = rows.slice(0,limit);
   res.json({transactions:transactions.map(transactionView),nextCursor:hasMore ? transactions.at(-1)?.id : null});
