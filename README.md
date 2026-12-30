@@ -4,36 +4,43 @@ ReconcileOS is an enterprise-oriented financial reconciliation platform for fina
 
 ## Users
 
-- Organization administrators manage members and access.
+- Organization owners and administrators manage members and access.
 - Accountants import statements and reconcile transactions.
-- Finance managers approve reconciliation runs.
-- Auditors review immutable audit records.
+- Finance managers review and approve reconciliation work.
+- Auditors review audit records.
 
 ## Core workflow
 
-1. Import a bank statement as CSV and validate each row.
-2. Record or import internal ledger transactions.
-3. Run matching using transaction references, dates, and exact amounts.
-4. Review unmatched and ambiguous transactions.
-5. Resolve exceptions with documented reasons and approval.
-6. Export reconciliation summaries and review audit events.
+1. Register an organization workspace and owner account.
+2. Import a bank statement as CSV and validate each row.
+3. Record or import internal ledger transactions.
+4. Run matching using transaction references, dates, and exact amounts.
+5. Review unmatched and ambiguous transactions.
+6. Resolve exceptions with documented reasons and approval.
+7. Export reconciliation summaries and review audit events.
 
-## Architecture (planned)
+## Technology
 
 - React + TypeScript frontend.
 - Node.js + Express + TypeScript API.
-- PostgreSQL as the transactional source of truth.
-- Background processing for statement imports and matching.
-- Organization-scoped authorization and append-only audit events.
+- PostgreSQL and Prisma ORM.
+- PostgreSQL Row-Level Security for tenant isolation.
+- Database-backed opaque sessions, scrypt password hashing, organization membership checks, and role-based access control.
+- Background processing for statement imports and matching (planned).
 
-## Milestones
+## Implemented API foundation
 
-1. Foundation and architecture — in progress.
-2. Database, authentication, API and reconciliation engine.
-3. Dashboard and reconciliation workspace.
-4. Security, automated tests, Docker and CI.
-5. Deployment, demo data, documentation and release verification.
+- `POST /api/v1/auth/register` — create owner, organization, membership and session.
+- `POST /api/v1/auth/login` — authenticate and issue an HttpOnly session cookie.
+- `POST /api/v1/auth/logout` — revoke the current session.
+- `GET /api/v1/auth/me` — return the authenticated profile.
+- `GET /api/v1/organizations/:organizationId/context` — verify membership and return role permissions.
+- `GET /api/v1/organizations/:organizationId/members` — OWNER/ADMIN-only member listing.
+
+## Security notes
+
+Sessions store only hashes of random tokens. Cookies are HttpOnly and SameSite=Lax, with Secure enabled in production. Authentication endpoints are rate-limited; the current rate-limit store is process-local and must be replaced with a shared store for multi-instance production. Use a non-superuser application DB role without BYPASSRLS. Email verification, password reset, MFA, and production deployment are not implemented.
 
 ## Status
 
-Foundation scaffold in progress. Architecture documentation, domain model, workspace manifests, and initial app entrypoints are committed. Runtime installation and local build verification are still pending. This software is not production-ready and must not process real financial data.
+Early development. Authentication, membership verification, role middleware, PostgreSQL RLS, and CI integration tests are implemented. Statement import, reconciliation workflows, production hardening, and deployment are not complete. Do not process real financial data.
