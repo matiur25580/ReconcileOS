@@ -53,13 +53,8 @@ jobs:
       - name: Generate Prisma client
         run: npm run db:generate --workspace @reconcileos/api
 
-      - name: Generate and apply initial migration
-        run: |
-          mkdir -p apps/api/prisma/migrations/20261230180000_init
-          printf 'provider = "postgresql"\n' > apps/api/prisma/migrations/migration_lock.toml
-          npx prisma migrate diff --from-empty --to-schema-datamodel apps/api/prisma/schema.prisma --script > apps/api/prisma/migrations/20261230180000_init/migration.sql
-          npx prisma migrate deploy --schema apps/api/prisma/schema.prisma
-          cat apps/api/prisma/migrations/20261230180000_init/migration.sql
+      - name: Apply committed migrations to ephemeral PostgreSQL
+        run: npm run db:migrate:deploy --workspace @reconcileos/api
 
       - name: Verify database connectivity
         run: npm run db:check --workspace @reconcileos/api
