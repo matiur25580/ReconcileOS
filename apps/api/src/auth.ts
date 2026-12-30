@@ -70,47 +70,6 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-async function derivePasswordKey(password: string, salt: Buffer): Promise<Buffer> {
-  return (await scryptAsync(password, salt, PASSWORD_KEY_LENGTH, {
-    N: PASSWORD_COST,
-    r: PASSWORD_BLOCK_SIZE,
-    p: PASSWORD_PARALLELIZATION,
-    maxmem: 64 * 1024 * 1024,
-  })) as Buffer;
-}
-
-async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16);
-  const key = await derivePasswordKey(password, salt);
-  return [
-    "scrypt",
-    PASSWORD_COST,
-    PASSWORD_BLOCK_SIZE,
-    PASSWORD_PARALLELIZATION,
-    salt.toString("hex"),
-    key.toString("hex"),
-  ].join("$");
-}
-
-async function verifyPassword(password: string, encoded: string | null): Promise<boolean> {
-  if (!encoded) return false;
-  const [algorithm, cost, blockSize, parallelization, saltHex, keyHex] = encoded.split("$");
-  if (algorithm !== "scrypt" || !cost || !blockSize || !parallelization || !saltHex || !keyHex) {
-    return false;
-  }
-  const salt = Buffer.from(saltHex, "hex");
-  const expected = Buffer.from(keyHex, "hex");
-  if (salt.length !== 16 || expected.length !== PASSWORD_KEY_LENGTH) return false;
-
-  const actual = await scryptAsync(password, salt, expected.length, {
-    N: Number(cost),
-    r: Number(blockSize),
-    p: Number(parallelization),
-    maxmem: 64 * 1024 * 1024,
-  }) as Buffer;
-  return timingSafeEqual(actual, expected);
-}
-
 function createSessionToken(): string {
   return randomBytes(32).toString("base64url");
 }
@@ -153,11 +112,9 @@ function publicUser(user: { id: string; email: string; displayName: string }) {
 }
 
 function organizationSlug(name: string): string {
-  const base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0,  sixtyChars);
+  const base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
   return `${base || "organization"}-${randomBytes(4).toString("hex")}`;
 }
-const sixtyChars = 60;
-
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
