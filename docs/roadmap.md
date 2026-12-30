@@ -5,21 +5,24 @@
 - [x] Repository conventions and Node.js baseline
 - [x] Monorepo workspace skeleton
 - [x] System architecture and architecture decisions
-- [x] Domain model and relationship diagram
 - [ ] Review and verify scaffold locally
 
 ## Milestone 2 — Backend and database
-- [x] PostgreSQL schema, initial migration, and constraints (migration deploy verified in CI)
-- [x] PostgreSQL RLS policies for organizations and tenant-owned domain tables
-- [x] Transaction-local organization context helper
-- [x] Cross-tenant read/write isolation integration tests using a restricted database role
-- Authentication, organization membership verification, and RBAC
+- [x] PostgreSQL schema, migrations, and constraints (verified in CI)
+- [x] PostgreSQL RLS policies and transaction-local organization context
+- [x] Registration, password hashing, and database-backed sessions
+- [x] Login, logout, authenticated profile endpoint
+- [x] Organization membership verification and role authorization middleware
+- [x] Owner/admin member listing endpoint
+- [x] Authentication and RBAC integration tests in CI
+- Email verification, password reset, MFA, invitations, and account recovery
 - Validated REST API and OpenAPI contract
 - Statement import pipeline and idempotency
 - Reconciliation matching and exception workflows
 
 ## Milestone 3 — Frontend and user experience
 - Finance dashboard and organization workspace
+- Sign-up, login, and session-aware navigation
 - Statement import and preview
 - Reconciliation run and match review
 - Exception resolution and approval screens
@@ -27,11 +30,14 @@
 
 ## Milestone 4 — Security, testing, and operations
 - [x] PostgreSQL tenant-isolation policy tests in CI
+- [x] Authentication/session/RBAC tests in CI
+- [x] Authentication endpoint rate limiting and origin checks
 - Unit, integration, and end-to-end test suites
 - Secure upload and file validation
 - Structured logging and operational health checks
 - Docker and CI pipeline
-- [ ] Apply tenant context across every tenant-owned API/service query after authentication is implemented
+- [ ] Replace process-local rate limiter with a shared store for multi-instance production
+- [ ] Apply tenant context across all future tenant-owned service queries
 - [ ] Verify production migration and application roles
 
 ## Milestone 5 — Release and portfolio readiness
