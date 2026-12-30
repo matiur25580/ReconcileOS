@@ -73,12 +73,12 @@ ledgerRouter.post("/:organizationId/ledger-transactions", ...write, async (req,r
       const account = await tx.ledgerAccount.findFirst({where:{id:input.data.ledgerAccountId,organizationId},select:{currency:true,isActive:true}});
       if (!account) return {error:"Ledger account not found",status:404 as const};
       if (!account.isActive || account.currency !== input.data.currency) return {error:"Account is inactive or currency does not match",status:422 as const};
-      const {amountMinor,transactionDate,...rest} = input.data;
-      const transaction = await tx.ledgerTransaction.create({data:{...rest,organizationId,amountMinor:BigInt(amountMinor),transactionDate:new Date(transactionDate)},select:transactionSelect});
+      const {amountMinor,transactionDate,externalReference,sourceKey,...rest} = input.data;
+      const transaction = await tx.ledgerTransaction.create({data:{...rest,organizationId,amountMinor:BigInt(amountMinor),transactionDate:new Date(transactionDate),...(externalReference !== undefined ? {externalReference}:{}),...(sourceKey !== undefined ? {sourceKey}:{})},select:transactionSelect});
       await tx.auditEvent.create({data:{organizationId,actorId:userId,action:"ledger_transaction.created",entityType:"LedgerTransaction",entityId:transaction.id,metadata:{ledgerAccountId:transaction.ledgerAccountId,amountMinor,currency:transaction.currency}}});
       return {transaction};
     });
-    if ("error" in result) { res.status(result.status).json({error:result.error}); return; }
+    if ("error" in result && result.error !== undefined) { res.status(result.status!).json({error:result.error}); return; }
     res.status(201).json({transaction:transactionView(result.transaction)});
   } catch(error) { if(conflict(error)){res.status(409).json({error:"Transaction source key already exists"});return;} throw error; }
 });
