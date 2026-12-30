@@ -7,13 +7,56 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum Role { OWNER ADMIN FINANCE_MANAGER ACCOUNTANT AUDITOR }
-enum TransactionStatus { PENDING MATCHED NEEDS_REVIEW EXCEPTION }
-enum ImportStatus { UPLOADED VALIDATING READY PROCESSING COMPLETED FAILED }
-enum RunStatus { QUEUED RUNNING COMPLETED FAILED CANCELLED }
-enum MatchStatus { SUGGESTED CONFIRMED REJECTED }
-enum ExceptionStatus { OPEN IN_REVIEW RESOLVED WAIVED }
-enum ApprovalStatus { PENDING APPROVED REJECTED }
+enum Role {
+  OWNER
+  ADMIN
+  FINANCE_MANAGER
+  ACCOUNTANT
+  AUDITOR
+}
+
+enum TransactionStatus {
+  PENDING
+  MATCHED
+  NEEDS_REVIEW
+  EXCEPTION
+}
+
+enum ImportStatus {
+  UPLOADED
+  VALIDATING
+  READY
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum RunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum MatchStatus {
+  SUGGESTED
+  CONFIRMED
+  REJECTED
+}
+
+enum ExceptionStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  WAIVED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
 
 model Organization {
   id          String @id @default(uuid()) @db.Uuid
