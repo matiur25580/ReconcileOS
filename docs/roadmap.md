@@ -9,7 +9,7 @@
 - [ ] Review and verify scaffold locally
 
 ## Milestone 2 — Backend and database
-- PostgreSQL schema, migrations, and constraints
+- [x] PostgreSQL schema, initial migration, and constraints (migration deploy verified in CI)
 - Authentication, organization membership, and RBAC
 - Validated REST API and OpenAPI contract
 - Statement import pipeline and idempotency
