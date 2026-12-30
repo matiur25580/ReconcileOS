@@ -36,6 +36,10 @@ ReconcileOS is an enterprise-oriented financial reconciliation platform for fina
 - `GET /api/v1/auth/me` — return the authenticated profile.
 - `GET /api/v1/organizations/:organizationId/context` — verify membership and return role permissions.
 - `GET /api/v1/organizations/:organizationId/members` — OWNER/ADMIN-only member listing.
+- `GET/POST /api/v1/organizations/:organizationId/ledger-accounts` — list/create tenant-owned ledger accounts.
+- `GET/POST /api/v1/organizations/:organizationId/ledger-transactions` — list/create internal transactions.
+
+Ledger writes require OWNER, ADMIN, FINANCE_MANAGER or ACCOUNTANT; AUDITOR is read-only. Amounts use signed, nonzero PostgreSQL BIGINT minor units encoded as decimal strings in JSON (never floating point). Currency must match the active ledger account. Optional source keys are unique per organization; duplicate submissions return 409. Lists use UUID keyset pagination (limit 1–100, default 25). Creation and its audit event share a database transaction.
 
 ## Security notes
 
