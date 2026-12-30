@@ -8,7 +8,7 @@ import { withOrganizationContext } from "./tenant-context.js";
 const text = (max: number) => z.string().trim().min(1).max(max);
 const currency = z.string().regex(/^[A-Z]{3}$/);
 const uuid = z.string().uuid();
-const amount = z.string().regex(/^-?(0|[1-9]\d{0,18})$/).refine(v => BigInt(v) !== 0n && BigInt(v) >= -9223372036854775808n && BigInt(v) <= 9223372036854775807n, "Nonzero signed BIGINT required");
+const amount = z.string().regex(/^-?(0|[1-9]\d{0,18})$/).refine(v => /^-?(0|[1-9]\d{0,18})$/.test(v) && BigInt(v) !== 0n && BigInt(v) >= -9223372036854775808n && BigInt(v) <= 9223372036854775807n, "Nonzero signed BIGINT required");
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => {
   const d = new Date(v);
   return !Number.isNaN(d.valueOf()) && d.toISOString().slice(0,10) === v;
