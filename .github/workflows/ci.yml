@@ -66,7 +66,7 @@ jobs:
             -c "CREATE ROLE reconcileos_app LOGIN PASSWORD 'app-ci-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;" \
             -c "GRANT CONNECT ON DATABASE reconcileos TO reconcileos_app;" \
             -c "GRANT USAGE ON SCHEMA public TO reconcileos_app;" \
-            -c "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE organizations, users, memberships, ledger_accounts, ledger_transactions, bank_accounts, statement_imports, statement_lines, reconciliation_runs, reconciliation_matches, reconciliation_exceptions, approvals TO reconcileos_app;" \
+            -c "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE organizations, users, memberships, ledger_accounts, ledger_transactions, bank_accounts, statement_imports, statement_lines, reconciliation_runs, reconciliation_matches, reconciliation_exceptions, approvals, sessions TO reconcileos_app;" \
             -c "GRANT SELECT, INSERT ON TABLE audit_events TO reconcileos_app;"
 
       - name: Verify database connectivity as application role
