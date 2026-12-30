@@ -10,7 +10,10 @@
 
 ## Milestone 2 — Backend and database
 - [x] PostgreSQL schema, initial migration, and constraints (migration deploy verified in CI)
-- Authentication, organization membership, and RBAC
+- [x] PostgreSQL RLS policies for organizations and tenant-owned domain tables
+- [x] Transaction-local organization context helper
+- [x] Cross-tenant read/write isolation integration tests using a restricted database role
+- Authentication, organization membership verification, and RBAC
 - Validated REST API and OpenAPI contract
 - Statement import pipeline and idempotency
 - Reconciliation matching and exception workflows
@@ -23,11 +26,13 @@
 - Accessible responsive design and clear empty/error states
 
 ## Milestone 4 — Security, testing, and operations
-- Tenant-isolation and authorization tests
+- [x] PostgreSQL tenant-isolation policy tests in CI
 - Unit, integration, and end-to-end test suites
 - Secure upload and file validation
 - Structured logging and operational health checks
 - Docker and CI pipeline
+- [ ] Apply tenant context across every tenant-owned API/service query after authentication is implemented
+- [ ] Verify production migration and application roles
 
 ## Milestone 5 — Release and portfolio readiness
 - Production deployment and environment configuration
