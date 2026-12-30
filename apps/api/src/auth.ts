@@ -11,7 +11,22 @@ const PASSWORD_COST = 32768;
 const PASSWORD_BLOCK_SIZE = 8;
 const PASSWORD_PARALLELIZATION = 1;
 const PASSWORD_KEY_LENGTH = 64;
-const DUMMY_PASSWORD_HASH = `scrypt$${PASSWORD_COST}$${PASSWORD_BLOCK_SIZE}$${PASSWORD_PARALLELIZATION}$00112233445566778899aabbccddeeff$${"00".repeat(PASSWORD_KEY_LENGTH)}`;
+const DUMMY_PASSWORD_HASH = `scrypt${PASSWORD_COST}${PASSWORD_BLOCK_SIZE}${PASSWORD_PARALLELIZATION}$00112233445566778899aabbccddeeff${"00".repeat(PASSWORD_KEY_LENGTH)}`;
+
+const registerSchema = z.object({
+  email: z.string().trim().email().max(320),
+  displayName: z.string().trim().min(2).max(160),
+  password: z.string().min(12).max(128),
+  organizationName: z.string().trim().min(2).max(160),
+});
+const loginSchema = z.object({
+  email: z.string().trim().email().max(320),
+  password: z.string().min(1).max(128),
+});
+
+type Role = "OWNER" | "ADMIN" | "FINANCE_MANAGER" | "ACCOUNTANT" | "AUDITOR";
+type AuthContext = { userId: string; sessionId: string };
+type MembershipContext = { organizationId: string; userId: string; role: Role };
 
 async function derivePasswordKey(
   password: string,
