@@ -39,11 +39,11 @@ export function parseStatement(csv:string,accountCurrency:string){
   const rows=parseRecords(csv);
   if(rows.length<2||rows[0]?.join(",")!==columns.join(","))throw new Error("Invalid header or empty statement");
   return rows.slice(1).map((row,index)=>{
-    const [date,description,amount,currency,reference]=row;
+    const [date,description,amount,currency]=row; const reference=row[4]??"";
     const d=new Date(date??"");
     if(row.length!==5||!date||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(d.valueOf())||d.toISOString().slice(0,10)!==date)throw new Error("Invalid date at row "+(index+2));
     if(!description?.trim()||description.length>500||!amount||!money.test(amount))throw new Error("Invalid transaction at row "+(index+2));
-    const n=BigInt(amount);if(n===0n||n< -9223372036854775808n||n>9223372036854775807n||currency!==accountCurrency||reference!.length>120)throw new Error("Invalid amount, currency or reference at row "+(index+2));
+    const n=BigInt(amount);if(n===0n||n< -9223372036854775808n||n>9223372036854775807n||currency!==accountCurrency||reference.length>120)throw new Error("Invalid amount, currency or reference at row "+(index+2));
     return {lineNumber:index+1,transactionDate:d,description,amountMinor:n,currency,externalReference:reference||null,rawData:{transactionDate:date,description,amountMinor:amount,currency,externalReference:reference}};
   });
 }
@@ -58,7 +58,8 @@ bankRouter.post("/:organizationId/bank-accounts",...write,async(req,res)=>{
   const {organizationId,userId}=membership(res);
   try{
     const account=await withOrganizationContext(prisma,organizationId,async tx=>{
-      const a=await tx.bankAccount.create({data:{organizationId,...input.data},select:accountSelect});
+      const {accountMask,...accountData}=input.data;
+      const a=await tx.bankAccount.create({data:{organizationId,...accountData,...(accountMask!==undefined?{accountMask}:{})},select:accountSelect});
       await tx.auditEvent.create({data:{organizationId,actorId:userId,action:"bank_account.created",entityType:"BankAccount",entityId:a.id,metadata:{currency:a.currency}}});return a;
     });res.status(201).json({account});
   }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==="P2002"){res.status(409).json({error:"Bank account name already exists"});return;}throw e;}
