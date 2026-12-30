@@ -13,6 +13,7 @@ const PASSWORD_COST = 32768;
 const PASSWORD_BLOCK_SIZE = 8;
 const PASSWORD_PARALLELIZATION = 1;
 const PASSWORD_KEY_LENGTH = 64;
+const DUMMY_PASSWORD_HASH = `scrypt${PASSWORD_COST}${PASSWORD_BLOCK_SIZE}${PASSWORD_PARALLELIZATION}$00112233445566778899aabbccddeeff${"00".repeat(PASSWORD_KEY_LENGTH)}`;
 
 const registerSchema = z.object({
   email: z.string().trim().email().max(320),
@@ -85,7 +86,11 @@ function readCookie(request: Request, name: string): string | undefined {
     const separator = part.indexOf("=");
     if (separator < 0) continue;
     if (part.slice(0, separator).trim() === name) {
-      return decodeURIComponent(part.slice(separator + 1).trim());
+      try {
+        return decodeURIComponent(part.slice(separator + 1).trim());
+      } catch {
+        return undefined;
+      }
     }
   }
   return undefined;
@@ -189,7 +194,7 @@ authRouter.post("/login", authLimiter, async (request, response) => {
 
   const email = parsed.data.email.toLowerCase();
   const user = await prisma.user.findUnique({ where: { email } });
-  const valid = await verifyPassword(parsed.data.password, user?.passwordHash ?? null);
+  const valid = await verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
   if (!user || !valid) {
     response.status(401).json({ error: "Invalid email or password" });
     return;
