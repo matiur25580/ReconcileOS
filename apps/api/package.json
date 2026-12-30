@@ -11,7 +11,8 @@
     "db:generate": "prisma generate",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "db:check": "tsx src/db-check.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
