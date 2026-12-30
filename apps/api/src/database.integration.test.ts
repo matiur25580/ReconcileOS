@@ -8,7 +8,7 @@ const prisma = new PrismaClient();
 const runId = `integration-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 describe.skipIf(!databaseUrl)("PostgreSQL persistence and RLS integration", () => {
-  const organizationIds = [randomUUID(), randomUUID()];
+  const organizationIds: [string, string] = [randomUUID(), randomUUID()];
   const userIds: string[] = [];
 
   beforeAll(async () => {
@@ -89,7 +89,7 @@ describe.skipIf(!databaseUrl)("PostgreSQL persistence and RLS integration", () =
         const organizationRows = await transaction.organization.findMany();
         const ledgerRows = await transaction.ledgerTransaction.findMany();
         const persisted = await transaction.ledgerTransaction.findUniqueOrThrow({
-          where: { id: transactionIds[0] },
+          where: { id: transactionIds[0]! },
         });
 
         expect(persisted.amountMinor).toBe(exactAmount);
@@ -97,14 +97,14 @@ describe.skipIf(!databaseUrl)("PostgreSQL persistence and RLS integration", () =
         return ledgerRows;
       },
     );
-    expect(firstTenantRows.map((row) => row.id)).toEqual([transactionIds[0]]);
+    expect(firstTenantRows.map((row) => row.id)).toEqual([transactionIds[0]!]);
 
     const secondTenantRows = await withOrganizationContext(
       prisma,
       secondOrganizationId,
       (transaction) => transaction.ledgerTransaction.findMany(),
     );
-    expect(secondTenantRows.map((row) => row.id)).toEqual([transactionIds[1]]);
+    expect(secondTenantRows.map((row) => row.id)).toEqual([transactionIds[1]!]);
 
     await expect(
       withOrganizationContext(prisma, firstOrganizationId, (transaction) =>
