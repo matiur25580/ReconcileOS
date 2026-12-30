@@ -62,7 +62,7 @@ jobs:
 
       - name: Create restricted application database role
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+          psql "${DATABASE_URL%%\\?*}" -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE reconcileos_app LOGIN PASSWORD 'app-ci-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;" \
             -c "GRANT CONNECT ON DATABASE reconcileos TO reconcileos_app;" \
             -c "GRANT USAGE ON SCHEMA public TO reconcileos_app;" \
