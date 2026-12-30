@@ -1,0 +1,254 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role { OWNER ADMIN FINANCE_MANAGER ACCOUNTANT AUDITOR }
+enum TransactionStatus { PENDING MATCHED NEEDS_REVIEW EXCEPTION }
+enum ImportStatus { UPLOADED VALIDATING READY PROCESSING COMPLETED FAILED }
+enum RunStatus { QUEUED RUNNING COMPLETED FAILED CANCELLED }
+enum MatchStatus { SUGGESTED CONFIRMED REJECTED }
+enum ExceptionStatus { OPEN IN_REVIEW RESOLVED WAIVED }
+enum ApprovalStatus { PENDING APPROVED REJECTED }
+
+model Organization {
+  id          String @id @default(uuid()) @db.Uuid
+  name        String @db.VarChar(160)
+  slug        String @unique @db.VarChar(80)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships Membership[]
+  ledgerAccounts LedgerAccount[]
+  ledgerTransactions LedgerTransaction[]
+  bankAccounts BankAccount[]
+  imports StatementImport[]
+  statementLines StatementLine[]
+  runs ReconciliationRun[]
+  matches ReconciliationMatch[]
+  exceptions ReconciliationException[]
+  approvals Approval[]
+  auditEvents AuditEvent[]
+  @@map("organizations")
+}
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  email String @unique @db.VarChar(320)
+  displayName String @map("display_name") @db.VarChar(160)
+  passwordHash String? @map("password_hash") @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  memberships Membership[]
+  importsCreated StatementImport[] @relation("ImportCreator")
+  runsCreated ReconciliationRun[] @relation("RunCreator")
+  exceptionsCreated ReconciliationException[] @relation("ExceptionCreator")
+  approvalsMade Approval[] @relation("ApprovalActor")
+  auditEvents AuditEvent[] @relation("AuditActor")
+  @@map("users")
+}
+
+model Membership {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  role Role @default(ACCOUNTANT)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId], references:[id], onDelete:Cascade)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@unique([organizationId,userId])
+  @@index([userId,role])
+  @@map("memberships")
+}
+
+model LedgerAccount {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  code String @db.VarChar(40)
+  name String @db.VarChar(160)
+  currency String @db.Char(3)
+  isActive Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId], references:[id], onDelete:Cascade)
+  transactions LedgerTransaction[]
+  @@unique([organizationId,code])
+  @@index([organizationId,isActive])
+  @@map("ledger_accounts")
+}
+
+model LedgerTransaction {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  ledgerAccountId String @map("ledger_account_id") @db.Uuid
+  externalReference String? @map("external_reference") @db.VarChar(120)
+  description String @db.VarChar(500)
+  amountMinor BigInt @map("amount_minor")
+  currency String @db.Char(3)
+  transactionDate DateTime @map("transaction_date") @db.Date
+  status TransactionStatus @default(PENDING)
+  sourceKey String? @map("source_key") @db.VarChar(160)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId], references:[id], onDelete:Cascade)
+  account LedgerAccount @relation(fields:[ledgerAccountId], references:[id], onDelete:Restrict)
+  matches ReconciliationMatch[]
+  exceptions ReconciliationException[]
+  @@unique([organizationId,sourceKey])
+  @@index([organizationId,transactionDate,amountMinor])
+  @@index([organizationId,status])
+  @@index([organizationId,externalReference])
+  @@map("ledger_transactions")
+}
+
+model BankAccount {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  name String @db.VarChar(160)
+  bankName String @map("bank_name") @db.VarChar(120)
+  accountMask String? @map("account_mask") @db.VarChar(32)
+  currency String @db.Char(3)
+  isActive Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId], references:[id], onDelete:Cascade)
+  imports StatementImport[]
+  @@unique([organizationId,name])
+  @@map("bank_accounts")
+}
+
+model StatementImport {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  bankAccountId String @map("bank_account_id") @db.Uuid
+  createdById String @map("created_by_id") @db.Uuid
+  fileName String @map("file_name") @db.VarChar(255)
+  fileChecksum String @map("file_checksum") @db.VarChar(128)
+  status ImportStatus @default(UPLOADED)
+  rowCount Int? @map("row_count")
+  errorSummary Json? @map("error_summary")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId], references:[id], onDelete:Cascade)
+  bankAccount BankAccount @relation(fields:[bankAccountId], references:[id], onDelete:Restrict)
+  createdBy User @relation("ImportCreator",fields:[createdById],references:[id],onDelete:Restrict)
+  lines StatementLine[]
+  @@unique([organizationId,fileChecksum])
+  @@index([organizationId,status,createdAt])
+  @@map("statement_imports")
+}
+
+model StatementLine {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  importId String @map("import_id") @db.Uuid
+  lineNumber Int @map("line_number")
+  externalReference String? @map("external_reference") @db.VarChar(120)
+  description String @db.VarChar(500)
+  amountMinor BigInt @map("amount_minor")
+  currency String @db.Char(3)
+  transactionDate DateTime @map("transaction_date") @db.Date
+  rawData Json @map("raw_data")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  statementImport StatementImport @relation(fields:[importId],references:[id],onDelete:Cascade)
+  matches ReconciliationMatch[]
+  exceptions ReconciliationException[]
+  @@unique([importId,lineNumber])
+  @@index([organizationId,transactionDate,amountMinor])
+  @@index([organizationId,externalReference])
+  @@map("statement_lines")
+}
+
+model ReconciliationRun {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  createdById String @map("created_by_id") @db.Uuid
+  status RunStatus @default(QUEUED)
+  ruleVersion Int @default(1) @map("rule_version")
+  startedAt DateTime? @map("started_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  summary Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  createdBy User @relation("RunCreator",fields:[createdById],references:[id],onDelete:Restrict)
+  matches ReconciliationMatch[]
+  @@index([organizationId,status,createdAt])
+  @@map("reconciliation_runs")
+}
+
+model ReconciliationMatch {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  runId String @map("run_id") @db.Uuid
+  ledgerTransactionId String @map("ledger_transaction_id") @db.Uuid
+  statementLineId String @map("statement_line_id") @db.Uuid
+  status MatchStatus @default(SUGGESTED)
+  confidence Decimal? @db.Decimal(5,4)
+  explanation Json
+  reviewedById String? @map("reviewed_by_id") @db.Uuid
+  reviewedAt DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  run ReconciliationRun @relation(fields:[runId],references:[id],onDelete:Cascade)
+  ledgerTransaction LedgerTransaction @relation(fields:[ledgerTransactionId],references:[id],onDelete:Restrict)
+  statementLine StatementLine @relation(fields:[statementLineId],references:[id],onDelete:Restrict)
+  @@unique([runId,ledgerTransactionId,statementLineId])
+  @@index([organizationId,status,createdAt])
+  @@map("reconciliation_matches")
+}
+
+model ReconciliationException {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  ledgerTransactionId String? @map("ledger_transaction_id") @db.Uuid
+  statementLineId String? @map("statement_line_id") @db.Uuid
+  createdById String @map("created_by_id") @db.Uuid
+  status ExceptionStatus @default(OPEN)
+  reasonCode String @map("reason_code") @db.VarChar(80)
+  description String @db.VarChar(1000)
+  resolutionNote String? @map("resolution_note") @db.VarChar(1000)
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  ledgerTransaction LedgerTransaction? @relation(fields:[ledgerTransactionId],references:[id],onDelete:Restrict)
+  statementLine StatementLine? @relation(fields:[statementLineId],references:[id],onDelete:Restrict)
+  createdBy User @relation("ExceptionCreator",fields:[createdById],references:[id],onDelete:Restrict)
+  approvals Approval[]
+  @@index([organizationId,status,createdAt])
+  @@map("reconciliation_exceptions")
+}
+
+model Approval {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  exceptionId String @map("exception_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  status ApprovalStatus @default(PENDING)
+  comment String? @db.VarChar(1000)
+  decidedAt DateTime? @map("decided_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  exception ReconciliationException @relation(fields:[exceptionId],references:[id],onDelete:Cascade)
+  actor User @relation("ApprovalActor",fields:[actorId],references:[id],onDelete:Restrict)
+  @@index([organizationId,status,createdAt])
+  @@map("approvals")
+}
+
+model AuditEvent {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  actorId String? @map("actor_id") @db.Uuid
+  action String @db.VarChar(120)
+  entityType String @map("entity_type") @db.VarChar(120)
+  entityId String @map("entity_id") @db.VarChar(120)
+  metadata Json
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  actor User? @relation("AuditActor",fields:[actorId],references:[id],onDelete:SetNull)
+  @@index([organizationId,occurredAt])
+  @@index([organizationId,entityType,entityId])
+  @@map("audit_events")
+}
