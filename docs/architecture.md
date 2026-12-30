@@ -12,7 +12,8 @@ The initial release is a modular monolith. This keeps deployment and local devel
 flowchart TD
   U[Finance users and auditors] --> WEB[React web application]
   WEB --> API[Express API]
-  API --> DB[(PostgreSQL)]
+  API --> ID[Identity and access]
+  ID --> DB[(PostgreSQL)]
   API --> JOB[Background job processor]
   JOB --> DB
   BANK[Bank CSV exports] --> IMPORT[Statement import workflow]
@@ -24,15 +25,25 @@ flowchart TD
 ## Runtime components
 
 - **Web:** React + TypeScript single-page application. The browser never connects directly to PostgreSQL.
-- **API:** Node.js + Express + TypeScript. Owns authentication, authorization, validation, domain operations, and API contracts.
-- **Database:** PostgreSQL is the source of truth for tenant data and transactional workflows.
+- **API:** Node.js + Express + TypeScript. Owns registration, login, opaque database-backed sessions, authentication, organization membership verification, role authorization, validation, domain operations, and API contracts.
+- **Database:** PostgreSQL is the source of truth for tenant data and transactional workflows. RLS is enabled for organizations and tenant-owned business tables.
 - **Worker:** Processes statement imports and reconciliation runs asynchronously. The first implementation may run as a separate process in the same codebase.
 - **Object storage:** A later deployment concern for uploaded source files; never store raw bank files in public web paths.
+
+## Identity and request authorization
+
+- Registration creates a user, an organization, an OWNER membership, and a hashed opaque session token atomically.
+- Passwords are hashed with Node.js scrypt; raw passwords and session tokens are never persisted.
+- Session cookies are HttpOnly, SameSite=Lax, and Secure in production. Sessions expire after seven days and can be revoked at logout.
+- Authentication resolves the opaque cookie to a database session. Organization access is then checked against a membership row inside transaction-local RLS context. A client-supplied organization ID is only a selector, never proof of membership.
+- RBAC is deny-by-default. OWNER and ADMIN can list members; finance and audit permissions are mapped by role in the API.
+- Authentication endpoints are rate-limited. The current limiter uses process memory; production multi-instance deployments need a shared rate-limit store.
+- Mutating browser requests with an Origin header must match WEB_ORIGIN. SameSite cookies provide an additional CSRF defense.
 
 ## Architectural decisions
 
 1. **Modular monolith first:** domain modules have explicit ownership and interfaces; no premature microservices.
-2. **Tenant isolation:** every tenant-owned record carries an organization identifier. Authorization checks tenant membership and role on the server.
+2. **Tenant isolation:** every tenant-owned record carries an organization identifier. Authorization checks tenant membership and role on the server, then sets transaction-local PostgreSQL RLS context.
 3. **Money representation:** store monetary values as integer minor units plus ISO currency code. Never use JavaScript floating-point arithmetic for money.
 4. **Traceability:** imported source rows and audit events remain traceable to their origin. Corrections are recorded as new events rather than silently overwriting history.
 5. **Idempotent imports:** each import has a stable idempotency key and source fingerprint to prevent accidental duplicate processing.
@@ -52,7 +63,7 @@ flowchart TD
 
 ## Deployment shape
 
-A web process, API process, worker process, and managed PostgreSQL database. Production secrets are injected by the deployment platform; they are never committed to the repository.
+A web process, API process, worker process, and managed PostgreSQL database. Production secrets are injected by the deployment platform; they are never committed to the repository. Production must use a non-superuser application database role without BYPASSRLS, separate from the migration owner.
 
 ## Quality attributes
 
