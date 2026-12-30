@@ -1,6 +1,6 @@
 # Database design
 
-The Prisma model defines the core reconciliation domain: organizations and memberships, ledger accounts and transactions, bank accounts and statement imports, normalized statement lines, reconciliation runs and match suggestions, exceptions, approvals, and audit events.
+The Prisma model defines the core reconciliation domain: organizations and memberships, users and sessions, ledger accounts and transactions, bank accounts and statement imports, normalized statement lines, reconciliation runs and match suggestions, exceptions, approvals, and audit events.
 
 ## Design rules
 
@@ -16,6 +16,23 @@ The Prisma model defines the core reconciliation domain: organizations and membe
 - Statement imports are idempotent per organization using a file checksum. Statement rows are unique by import and line number.
 - Match suggestions retain a confidence score and explanation; they require an authorized human confirmation.
 - Audit events are append-only at the database privilege layer: the CI application role receives SELECT/INSERT only on audit_events. The runtime role must retain that restriction; migration metadata must remain inaccessible to the application role.
+- User accounts are global identities. Session rows store only SHA-256 hashes of cryptographically random bearer tokens; raw session tokens are returned only in HttpOnly cookies. Sessions expire and are deleted on logout.
+
+## Authentication and authorization
+
+Registration creates the user, organization, OWNER membership, and session in one database transaction. The transaction sets the new organization ID as the local RLS context before inserting organization and membership rows.
+
+Authentication resolves the opaque session cookie using its SHA-256 hash and an unexpired session record. Organization access requires a membership lookup under that organization's RLS context. The organization ID supplied in the URL selects the tenant but is not itself authorization. Role middleware checks the verified membership before privileged routes.
+
+Roles:
+
+| Role | Intended permissions |
+| --- | --- |
+| OWNER | Organization administration, member administration, finance read/write, approvals, audit read |
+| ADMIN | Member administration, finance read/write, approvals, audit read |
+| FINANCE_MANAGER | Finance read/write, approvals, audit read |
+| ACCOUNTANT | Finance read/write |
+| AUDITOR | Finance read and audit read; no write or approval |
 
 ## Tenant transaction example
 
@@ -25,7 +42,7 @@ The helper's organization ID must come from server-side authentication and membe
 
 ## Migration workflow
 
-The initial migration is apps/api/prisma/migrations/20261230180000_init/migration.sql. The RLS migration is apps/api/prisma/migrations/20261230190000_tenant_row_level_security/migration.sql. CI applies both committed migrations to a fresh ephemeral PostgreSQL 16 database using prisma migrate deploy.
+Migrations are applied in order using prisma migrate deploy. The latest authentication migration creates the sessions table; sessions are not tenant-owned and are accessible only to the trusted application database role.
 
 For local development, configure an owner/migration DATABASE_URL in .env and run:
 
@@ -36,8 +53,6 @@ For future schema changes, create a new reviewed migration with npm run db:migra
 
 ## Database integration tests
 
-The PostgreSQL integration test runs against the restricted, non-superuser CI application role. It verifies that no tenant data is visible without a context, each tenant sees only its own organization and ledger rows, cross-tenant writes are rejected by RLS, BIGINT minor-unit values round-trip without precision loss, and duplicate memberships are rejected by the unique constraint.
+CI provisions PostgreSQL, applies committed migrations with the migration credential, grants least-privilege access to a separate non-owner application role, then runs tests using that role. Tests verify RLS isolation, BIGINT precision, duplicate constraints, registration, login session cookies, membership denial, role restrictions, logout revocation, and cross-origin mutation rejection.
 
-The test runs when DATABASE_URL is configured and is skipped when no database URL is available. CI provisions an ephemeral PostgreSQL service, applies migrations with the migration credential, grants least-privilege access to a separate non-owner application role (excluding Prisma migration metadata and denying UPDATE/DELETE on audit_events), then runs database checks and tests using that role.
-
-RLS is now covered for the current tenant-owned schema. Authentication, membership verification middleware, RBAC, service-wide adoption of withOrganizationContext, production credential provisioning, and audit-table immutability remain separate implementation and release requirements.
+The current API is an implementation baseline, not a complete identity product. Email verification, password reset, MFA, invitations, account recovery, session rotation/revocation on credential changes, shared distributed rate limiting, and production secret/role provisioning remain release requirements.
