@@ -13,16 +13,18 @@ The initial Prisma model defines the core reconciliation domain: organizations a
 - Match suggestions retain a confidence score and explanation; they require an authorized human confirmation.
 - Audit events are append-only by application policy. Production hardening must deny UPDATE/DELETE to the application database role.
 
-## Migration commands
+## Migration workflow
 
-After configuring `DATABASE_URL` in `.env` and installing dependencies:
+The initial PostgreSQL migration is committed at `apps/api/prisma/migrations/20261230180000_init/migration.sql`. It creates the initial enums, 13 domain tables, indexes, unique constraints, and foreign keys represented by the Prisma schema. CI applies this committed migration to a fresh ephemeral PostgreSQL 16 database using `prisma migrate deploy` before running integration tests.
+
+For local development, configure `DATABASE_URL` in `.env` and run:
 
 ```bash
 npm run db:generate --workspace @reconcileos/api
-npm run db:migrate:dev --workspace @reconcileos/api -- --name init
+npm run db:migrate:deploy --workspace @reconcileos/api
 ```
 
-Commit the generated migration directory after reviewing the SQL. Deploy with `npm run db:migrate:deploy --workspace @reconcileos/api`. Never run migrations against production without a reviewed change, backup, and recovery plan.
+For future schema changes, create a new reviewed migration with `npm run db:migrate:dev --workspace @reconcileos/api -- --name descriptive_change`, inspect and commit the generated SQL, and verify it through CI. Never edit an already-applied migration; create a forward migration instead. Never run migrations against production without a reviewed change, backup, and recovery plan.
 ## Database integration tests
 
 The API test suite includes a PostgreSQL-backed integration test. It verifies that tenant-owned ledger rows are queried with an organization scope, BIGINT minor-unit values round-trip without precision loss, and duplicate organization/user memberships are rejected by the database unique constraint.
