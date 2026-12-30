@@ -36,4 +36,4 @@ ReconcileOS is an enterprise-oriented financial reconciliation platform for fina
 
 ## Status
 
-Early development. Features listed above are planned, not yet implemented. This software is not production-ready and must not process real financial data until security and operational controls are validated.
+Foundation scaffold in progress. Architecture documentation, domain model, workspace manifests, and initial app entrypoints are committed. Runtime installation and local build verification are still pending. This software is not production-ready and must not process real financial data.
