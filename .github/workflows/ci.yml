@@ -62,18 +62,11 @@ jobs:
 
       - name: Create restricted application database role
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $$
-          BEGIN
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reconcileos_app') THEN
-              CREATE ROLE reconcileos_app LOGIN PASSWORD 'app-ci-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
-            END IF;
-          END
-          $$;
-          GRANT CONNECT ON DATABASE reconcileos TO reconcileos_app;
-          GRANT USAGE ON SCHEMA public TO reconcileos_app;
-          GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO reconcileos_app;
-          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE reconcileos_app LOGIN PASSWORD 'app-ci-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;" \
+            -c "GRANT CONNECT ON DATABASE reconcileos TO reconcileos_app;" \
+            -c "GRANT USAGE ON SCHEMA public TO reconcileos_app;" \
+            -c "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO reconcileos_app;"
 
       - name: Verify database connectivity as application role
         run: npm run db:check --workspace @reconcileos/api
