@@ -18,8 +18,22 @@ jobs:
     name: Typecheck, build and test
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: reconcileos
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: reconcileos
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U reconcileos -d reconcileos"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
-      DATABASE_URL: postgresql://reconcileos:ci-placeholder@localhost:5432/reconcileos?schema=public
+      DATABASE_URL: postgresql://reconcileos:ci-password@localhost:5432/reconcileos?schema=public
 
     steps:
       - name: Checkout
@@ -38,6 +52,12 @@ jobs:
 
       - name: Generate Prisma client
         run: npm run db:generate --workspace @reconcileos/api
+
+      - name: Apply schema to ephemeral PostgreSQL
+        run: npx prisma db push --schema apps/api/prisma/schema.prisma
+
+      - name: Verify database connectivity
+        run: npm run db:check --workspace @reconcileos/api
 
       - name: Typecheck workspaces
         run: npm run typecheck
