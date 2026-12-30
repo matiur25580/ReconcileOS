@@ -45,7 +45,7 @@ Ledger writes require OWNER, ADMIN, FINANCE_MANAGER or ACCOUNTANT; AUDITOR is re
 - `POST /api/v1/organizations/:organizationId/bank-accounts/:bankAccountId/statement-imports` — submit a bounded CSV payload.
 - `GET /api/v1/organizations/:organizationId/statement-imports` — list imports (first 100).
 
-CSV JSON payload: `{"fileName":"statement.csv","csv":"transactionDate,description,amountMinor,currency,externalReference\\n2026-12-30,Payment,-150050,INR,ref1"}`. The parser supports quoted fields and escaped quotes, but rejects multiline fields. Maximum 500,000 characters and 2,000 data rows; global JSON body limit is 1 MB. SHA-256 of exact UTF-8 content is unique per organization; renamed duplicate content returns 409. Validated lines, completed import metadata and audit event commit atomically. This initial synchronous endpoint does not persist raw files or implement a background worker; it is not a general-purpose large-file upload service. Use synthetic data only.
+CSV JSON payload: `{"fileName":"statement.csv","csv":"transactionDate,description,amountMinor,currency,externalReference\n2026-12-30,Payment,-150050,INR,ref1"}`. The parser supports quoted fields and escaped quotes, but rejects multiline fields. Maximum 500,000 characters and 2,000 data rows; global JSON body limit is 1 MB. SHA-256 of exact UTF-8 content is unique per organization; renamed duplicate content returns 409. Validated lines, completed import metadata and audit event commit atomically. This initial synchronous endpoint does not persist raw files or implement a background worker; it is not a general-purpose large-file upload service. Use synthetic data only.
 
 ## Security notes
 
