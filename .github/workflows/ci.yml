@@ -18,6 +18,8 @@ jobs:
     name: Typecheck, build and test
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://reconcileos:ci-placeholder@localhost:5432/reconcileos?schema=public
 
     steps:
       - name: Checkout
