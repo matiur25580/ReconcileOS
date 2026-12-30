@@ -1,35 +1,71 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { prisma } from "./db.js";
 import { withOrganizationContext } from "./tenant-context.js";
 
-const scryptAsync = promisify(scrypt);
 const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME ?? "reconcileos.sid";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const PASSWORD_COST = 32768;
 const PASSWORD_BLOCK_SIZE = 8;
 const PASSWORD_PARALLELIZATION = 1;
 const PASSWORD_KEY_LENGTH = 64;
-const DUMMY_PASSWORD_HASH = `scrypt${PASSWORD_COST}${PASSWORD_BLOCK_SIZE}${PASSWORD_PARALLELIZATION}$00112233445566778899aabbccddeeff${"00".repeat(PASSWORD_KEY_LENGTH)}`;
+const DUMMY_PASSWORD_HASH = `scrypt$${PASSWORD_COST}$${PASSWORD_BLOCK_SIZE}$${PASSWORD_PARALLELIZATION}$00112233445566778899aabbccddeeff$${"00".repeat(PASSWORD_KEY_LENGTH)}`;
 
-const registerSchema = z.object({
-  email: z.string().trim().email().max(320),
-  displayName: z.string().trim().min(2).max(160),
-  password: z.string().min(12).max(128),
-  organizationName: z.string().trim().min(2).max(160),
-});
-const loginSchema = z.object({
-  email: z.string().trim().email().max(320),
-  password: z.string().min(1).max(128),
-});
+async function derivePasswordKey(
+  password: string,
+  salt: Buffer,
+  cost = PASSWORD_COST,
+  blockSize = PASSWORD_BLOCK_SIZE,
+  parallelization = PASSWORD_PARALLELIZATION,
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(
+      password,
+      salt,
+      PASSWORD_KEY_LENGTH,
+      { N: cost, r: blockSize, p: parallelization, maxmem: 64 * 1024 * 1024 },
+      (error, derivedKey) => {
+        if (error) reject(error);
+        else resolve(derivedKey as Buffer);
+      },
+    );
+  });
+}
 
-type Role = "OWNER" | "ADMIN" | "FINANCE_MANAGER" | "ACCOUNTANT" | "AUDITOR";
-type AuthContext = { userId: string; sessionId: string };
-type MembershipContext = { organizationId: string; userId: string; role: Role };
+async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const key = await derivePasswordKey(password, salt);
+  return [
+    "scrypt",
+    PASSWORD_COST,
+    PASSWORD_BLOCK_SIZE,
+    PASSWORD_PARALLELIZATION,
+    salt.toString("hex"),
+    key.toString("hex"),
+  ].join("$");
+}
 
+async function verifyPassword(password: string, encoded: string | null): Promise<boolean> {
+  if (!encoded) return false;
+  const [algorithm, cost, blockSize, parallelization, saltHex, keyHex] = encoded.split("$");
+  if (algorithm !== "scrypt" || !cost || !blockSize || !parallelization || !saltHex || !keyHex) {
+    return false;
+  }
+  const salt = Buffer.from(saltHex, "hex");
+  const expected = Buffer.from(keyHex, "hex");
+  if (salt.length !== 16 || expected.length !== PASSWORD_KEY_LENGTH) return false;
+
+  const actual = await derivePasswordKey(
+    password,
+    salt,
+    Number(cost),
+    Number(blockSize),
+    Number(parallelization),
+  );
+  return timingSafeEqual(actual, expected);
+}
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
@@ -230,7 +266,8 @@ export function requireAuthentication(request: Request, response: Response, next
 }
 
 export function requireOrganizationMembership(request: Request, response: Response, next: NextFunction): void {
-  const organizationId = request.params.organizationId;
+  const organizationIdParam = request.params.organizationId;
+  const organizationId = Array.isArray(organizationIdParam) ? organizationIdParam[0] : organizationIdParam;
   const auth = response.locals.auth as AuthContext | undefined;
   if (!auth || !organizationId || !z.string().uuid().safeParse(organizationId).success) {
     response.status(400).json({ error: "A valid organization context is required" });
@@ -247,7 +284,7 @@ export function requireOrganizationMembership(request: Request, response: Respon
       response.status(403).json({ error: "You are not a member of this organization" });
       return;
     }
-    response.locals.membership = membership satisfies MembershipContext;
+    response.locals.membership = membership as MembershipContext;
     next();
   }).catch(next);
 }
