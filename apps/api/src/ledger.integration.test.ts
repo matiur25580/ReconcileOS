@@ -1,0 +1,55 @@
+import { createServer, type Server } from "node:http";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "./app.js";
+import { withOrganizationContext } from "./tenant-context.js";
+
+const prisma = new PrismaClient();
+describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
+  let server:Server, base:string, org:string, other:string, user:string, otherUser:string, cookie:string, account:string;
+  beforeAll(async () => {
+    await prisma.$connect(); server=createServer(createApp());
+    await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+    const address=server.address(); if(!address || typeof address==="string") throw new Error("No port");
+    base="http://127.0.0.1:"+address.port+"/api/v1";
+    async function register(email:string) {
+      const r=await fetch(base+"/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,displayName:"Ledger Tester",password:"Correct-Horse-Battery-42!",organizationName:"Ledger Test"})});
+      expect(r.status).toBe(201); return {body:await r.json() as {organization:{id:string};user:{id:string}},cookie:r.headers.get("set-cookie")!.split(";")[0]!};
+    }
+    const a=await register("ledger-"+crypto.randomUUID()+"@example.test");
+    const b=await register("ledger-"+crypto.randomUUID()+"@example.test");
+    org=a.body.organization.id; user=a.body.user.id; cookie=a.cookie; other=b.body.organization.id; otherUser=b.body.user.id;
+  });
+  afterAll(async () => {
+    for(const id of [org,other]) if(id) await withOrganizationContext(prisma,id,tx=>tx.organization.deleteMany({where:{id}}));
+    for(const id of [user,otherUser]) if(id) await prisma.user.deleteMany({where:{id}});
+    await new Promise<void>((r,j)=>server.close(e=>e?j(e):r())); await prisma.$disconnect();
+  });
+  function call(path:string,body?:unknown, method="POST") { return fetch(base+"/organizations/"+org+"/"+path,{method,headers:{cookie,...(body ? {"content-type":"application/json"}:{})},...(body ? {body:JSON.stringify(body)}:{})}); }
+  it("creates accounts, rejects duplicates and records audit atomically", async () => {
+    const a=await call("ledger-accounts",{code:"CASH",name:"Cash",currency:"USD"});
+    expect(a.status).toBe(201); account=(await a.json() as {account:{id:string}}).account.id;
+    expect((await call("ledger-accounts",{code:"CASH",name:"Duplicate",currency:"USD"})).status).toBe(409);
+    const events=await withOrganizationContext(prisma,org,tx=>tx.auditEvent.findMany({where:{entityId:account}}));
+    expect(events).toHaveLength(1); expect(events[0]?.action).toBe("ledger_account.created");
+  });
+  it("validates exact money, dates, currency, tenant boundaries and source idempotency", async () => {
+    const valid={ledgerAccountId:account,description:"Payment",amountMinor:"9007199254740993",currency:"USD",transactionDate:"2026-12-30",sourceKey:"source-1"};
+    expect((await call("ledger-transactions",{...valid,amountMinor:900})).status).toBe(400);
+    expect((await call("ledger-transactions",{...valid,transactionDate:"2026-02-30"})).status).toBe(400);
+    expect((await call("ledger-transactions",{...valid,amountMinor:"9223372036854775808"})).status).toBe(400);
+    expect((await call("ledger-transactions",{...valid,currency:"EUR"})).status).toBe(422);
+    expect((await call("ledger-transactions",{...valid,ledgerAccountId:crypto.randomUUID()})).status).toBe(404);
+    expect((await fetch(base+"/organizations/"+other+"/ledger-accounts",{headers:{cookie}})).status).toBe(403);
+    const r=await call("ledger-transactions",valid); expect(r.status).toBe(201);
+    const body=await r.json(); expect(body).toMatchObject({transaction:{amountMinor:valid.amountMinor,status:"PENDING"}});
+    expect((await call("ledger-transactions",valid)).status).toBe(409);
+    const list=await call("ledger-transactions?limit=1",undefined,"GET");
+    expect(list.status).toBe(200); expect(await list.json()).toMatchObject({transactions:[{amountMinor:valid.amountMinor}],nextCursor:null});
+    expect((await call("ledger-accounts?limit=101",undefined,"GET")).status).toBe(400);
+    await withOrganizationContext(prisma,org,tx=>tx.membership.update({where:{organizationId_userId:{organizationId:org,userId:user}},data:{role:"AUDITOR"}}));
+    expect((await call("ledger-accounts",undefined,"GET")).status).toBe(200);
+    expect((await call("ledger-accounts",{code:"DENIED",name:"Denied",currency:"USD"})).status).toBe(403);
+    expect((await call("ledger-transactions",{...valid,sourceKey:"denied"})).status).toBe(403);
+  });
+});
