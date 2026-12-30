@@ -15,7 +15,7 @@ The Prisma model defines the core reconciliation domain: organizations and membe
 - Business dates use PostgreSQL DATE; operational timestamps use TIMESTAMPTZ(6).
 - Statement imports are idempotent per organization using a file checksum. Statement rows are unique by import and line number.
 - Match suggestions retain a confidence score and explanation; they require an authorized human confirmation.
-- Audit events are append-only by application policy. Production hardening must deny UPDATE/DELETE to the application database role.
+- Audit events are append-only at the database privilege layer: the CI application role receives SELECT/INSERT only on audit_events. The runtime role must retain that restriction; migration metadata must remain inaccessible to the application role.
 
 ## Tenant transaction example
 
@@ -38,6 +38,6 @@ For future schema changes, create a new reviewed migration with npm run db:migra
 
 The PostgreSQL integration test runs against the restricted, non-superuser CI application role. It verifies that no tenant data is visible without a context, each tenant sees only its own organization and ledger rows, cross-tenant writes are rejected by RLS, BIGINT minor-unit values round-trip without precision loss, and duplicate memberships are rejected by the unique constraint.
 
-The test runs when DATABASE_URL is configured and is skipped when no database URL is available. CI provisions an ephemeral PostgreSQL service, applies migrations with the migration credential, grants DML access to a separate non-owner application role, then runs database checks and tests using that role.
+The test runs when DATABASE_URL is configured and is skipped when no database URL is available. CI provisions an ephemeral PostgreSQL service, applies migrations with the migration credential, grants least-privilege access to a separate non-owner application role (excluding Prisma migration metadata and denying UPDATE/DELETE on audit_events), then runs database checks and tests using that role.
 
 RLS is now covered for the current tenant-owned schema. Authentication, membership verification middleware, RBAC, service-wide adoption of withOrganizationContext, production credential provisioning, and audit-table immutability remain separate implementation and release requirements.
