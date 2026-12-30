@@ -39,13 +39,15 @@ describe.skipIf(!databaseUrl)("authentication, organization membership and RBAC"
   });
 
   it("registers an owner, authenticates sessions, enforces membership and applies role permissions", async () => {
+    const testEmail = `auth-${Date.now()}@example.test`;
+    const testPassword = "Correct-Horse-Battery-42!";
     const registration = await fetch(`${baseUrl}/api/v1/auth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        email: `auth-${Date.now()}@example.test`,
+        email: testEmail,
         displayName: "Reconcile Test Owner",
-        password: "Correct-Horse-Battery-42!",
+        password: testPassword,
         organizationName: "Test Finance Organization",
       }),
     });
@@ -115,6 +117,26 @@ describe.skipIf(!databaseUrl)("authentication, organization membership and RBAC"
 
     const afterLogout = await fetch(`${baseUrl}/api/v1/auth/me`, { headers: { cookie } });
     expect(afterLogout.status).toBe(401);
+
+    const invalidLogin = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: testEmail, password: "Wrong-password-value" }),
+    });
+    expect(invalidLogin.status).toBe(401);
+
+    const login = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: testEmail, password: testPassword }),
+    });
+    expect(login.status).toBe(200);
+    const loginCookie = login.headers.get("set-cookie");
+    expect(loginCookie).toContain("HttpOnly");
+    const authenticatedAgain = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      headers: { cookie: loginCookie!.split(";")[0]! },
+    });
+    expect(authenticatedAgain.status).toBe(200);
   });
 
   it("rejects malformed registration and wrong-origin browser mutations", async () => {
