@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import { ledgerRouter } from "./ledger.js";
 import { authRouter, organizationRouter } from "./auth.js";
 
 export function createApp() {
@@ -35,6 +36,7 @@ export function createApp() {
 
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/organizations", organizationRouter);
+  app.use("/api/v1/organizations", ledgerRouter);
 
   app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
     process.stderr.write(`API request failed: ${error instanceof Error ? error.name : "UnknownError"}\n`);
