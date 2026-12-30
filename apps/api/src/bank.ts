@@ -1,0 +1,87 @@
+import { createHash } from "node:crypto";
+import { Router } from "express";
+import { Prisma } from "@prisma/client";
+import { z } from "zod";
+import { prisma } from "./db.js";
+import { requireAuthentication, requireOrganizationMembership, requireRoles } from "./auth.js";
+import { withOrganizationContext } from "./tenant-context.js";
+
+const accountInput=z.object({name:z.string().trim().min(1).max(160),bankName:z.string().trim().min(1).max(120),accountMask:z.string().regex(/^[0-9]{4}$/).optional(),currency:z.string().regex(/^[A-Z]{3}$/)}).strict();
+const importInput=z.object({fileName:z.string().trim().min(1).max(200).regex(/^[^/\\\x00-\x1f]+\.csv$/i),csv:z.string().min(1).max(500000)}).strict();
+const uuid=z.string().uuid();
+const access=[requireAuthentication,requireOrganizationMembership];
+const write=[...access,requireRoles("OWNER","ADMIN","FINANCE_MANAGER","ACCOUNTANT")];
+type Membership={organizationId:string;userId:string};
+const membership=(res:{locals:Record<string,unknown>})=>res.locals.membership as Membership;
+const accountSelect={id:true,name:true,bankName:true,accountMask:true,currency:true,isActive:true,createdAt:true} as const;
+const importSelect={id:true,bankAccountId:true,fileName:true,fileChecksum:true,status:true,rowCount:true,createdAt:true,completedAt:true} as const;
+const columns=["transactionDate","description","amountMinor","currency","externalReference"] as const;
+const money=/^-?(0|[1-9]\d{0,18})$/;
+
+function parseRecords(csv:string):string[][] {
+  const rows:string[][]=[]; let row:string[]=[]; let field=""; let quoted=false; let closed=false;
+  const pushField=()=>{row.push(field);field="";closed=false;if(row.length>5)throw new Error("Too many columns");};
+  const pushRow=()=>{pushField();rows.push(row);row=[];if(rows.length>2001)throw new Error("Too many rows");};
+  for(let i=0;i<csv.length;i++){
+    const c=csv[i]!;
+    if(quoted){if(c==='"'){if(csv[i+1]==='"'){field+='"';i++;}else{quoted=false;closed=true;}}else{if(c==="\n"||c==="\r")throw new Error("Multiline fields are not supported");field+=c;}continue;}
+    if(closed&&c!==","&&c!=="\n"&&c!=="\r")throw new Error("Unexpected character after quote");
+    if(c==='"'){if(field.length||closed)throw new Error("Unexpected quote");quoted=true;}
+    else if(c===",")pushField();
+    else if(c==="\n"||c==="\r"){if(c==="\r"&&csv[i+1]==="\n")i++;pushRow();}
+    else field+=c;
+  }
+  if(quoted)throw new Error("Unclosed quote");
+  if(field.length||row.length||closed)pushRow();
+  return rows;
+}
+export function parseStatement(csv:string,accountCurrency:string){
+  const rows=parseRecords(csv);
+  if(rows.length<2||rows[0]?.join(",")!==columns.join(","))throw new Error("Invalid header or empty statement");
+  return rows.slice(1).map((row,index)=>{
+    const [date,description,amount,currency,reference]=row;
+    const d=new Date(date??"");
+    if(row.length!==5||!date||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(d.valueOf())||d.toISOString().slice(0,10)!==date)throw new Error("Invalid date at row "+(index+2));
+    if(!description?.trim()||description.length>500||!amount||!money.test(amount))throw new Error("Invalid transaction at row "+(index+2));
+    const n=BigInt(amount);if(n===0n||n< -9223372036854775808n||n>9223372036854775807n||currency!==accountCurrency||reference!.length>120)throw new Error("Invalid amount, currency or reference at row "+(index+2));
+    return {lineNumber:index+1,transactionDate:d,description,amountMinor:n,currency,externalReference:reference||null,rawData:{transactionDate:date,description,amountMinor:amount,currency,externalReference:reference}};
+  });
+}
+export const bankRouter=Router();
+bankRouter.get("/:organizationId/bank-accounts",...access,async(_req,res)=>{
+  const {organizationId}=membership(res);
+  const accounts=await withOrganizationContext(prisma,organizationId,tx=>tx.bankAccount.findMany({where:{organizationId},select:accountSelect,orderBy:{id:"asc"},take:100}));
+  res.json({accounts});
+});
+bankRouter.post("/:organizationId/bank-accounts",...write,async(req,res)=>{
+  const input=accountInput.safeParse(req.body);if(!input.success){res.status(400).json({error:"Invalid bank account"});return;}
+  const {organizationId,userId}=membership(res);
+  try{
+    const account=await withOrganizationContext(prisma,organizationId,async tx=>{
+      const a=await tx.bankAccount.create({data:{organizationId,...input.data},select:accountSelect});
+      await tx.auditEvent.create({data:{organizationId,actorId:userId,action:"bank_account.created",entityType:"BankAccount",entityId:a.id,metadata:{currency:a.currency}}});return a;
+    });res.status(201).json({account});
+  }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==="P2002"){res.status(409).json({error:"Bank account name already exists"});return;}throw e;}
+});
+bankRouter.post("/:organizationId/bank-accounts/:bankAccountId/statement-imports",...write,async(req,res)=>{
+  const id=uuid.safeParse(req.params.bankAccountId),input=importInput.safeParse(req.body);
+  if(!id.success||!input.success){res.status(400).json({error:"Invalid import request"});return;}
+  const {organizationId,userId}=membership(res);
+  const checksum=createHash("sha256").update(input.data.csv,"utf8").digest("hex");
+  const account=await withOrganizationContext(prisma,organizationId,tx=>tx.bankAccount.findFirst({where:{id:id.data,organizationId,isActive:true},select:{currency:true}}));
+  if(!account){res.status(404).json({error:"Active bank account not found"});return;}
+  let lines:ReturnType<typeof parseStatement>;
+  try{lines=parseStatement(input.data.csv,account.currency);}catch(e){res.status(422).json({error:e instanceof Error?e.message:"Invalid CSV"});return;}
+  try{
+    const statement=await withOrganizationContext(prisma,organizationId,async tx=>{
+      const s=await tx.statementImport.create({data:{organizationId,bankAccountId:id.data,createdById:userId,fileName:input.data.fileName,fileChecksum:checksum,status:"COMPLETED",rowCount:lines.length,completedAt:new Date()},select:importSelect});
+      await tx.statementLine.createMany({data:lines.map(line=>({...line,organizationId,importId:s.id}))});
+      await tx.auditEvent.create({data:{organizationId,actorId:userId,action:"statement_import.completed",entityType:"StatementImport",entityId:s.id,metadata:{bankAccountId:id.data,rowCount:lines.length,checksum}}});return s;
+    });res.status(201).json({statement});
+  }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==="P2002"){res.status(409).json({error:"Statement content already imported"});return;}throw e;}
+});
+bankRouter.get("/:organizationId/statement-imports",...access,async(_req,res)=>{
+  const {organizationId}=membership(res);
+  const imports=await withOrganizationContext(prisma,organizationId,tx=>tx.statementImport.findMany({where:{organizationId},select:importSelect,orderBy:{id:"asc"},take:100}));
+  res.json({imports});
+});
