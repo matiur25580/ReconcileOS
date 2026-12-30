@@ -65,5 +65,5 @@ jobs:
       - name: Build workspaces
         run: npm run build
 
-      - name: Run automated tests
+      - name: Run unit and database integration tests
         run: npm test
