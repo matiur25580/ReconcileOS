@@ -41,6 +41,12 @@ ReconcileOS is an enterprise-oriented financial reconciliation platform for fina
 
 Ledger writes require OWNER, ADMIN, FINANCE_MANAGER or ACCOUNTANT; AUDITOR is read-only. Amounts use signed, nonzero PostgreSQL BIGINT minor units encoded as decimal strings in JSON (never floating point). Currency must match the active ledger account. Optional source keys are unique per organization; duplicate submissions return 409. Lists use UUID keyset pagination (limit 1–100, default 25). Creation and its audit event share a database transaction.
 
+- `GET/POST /api/v1/organizations/:organizationId/bank-accounts` — list/create bank accounts (first 100).
+- `POST /api/v1/organizations/:organizationId/bank-accounts/:bankAccountId/statement-imports` — submit a bounded CSV payload.
+- `GET /api/v1/organizations/:organizationId/statement-imports` — list imports (first 100).
+
+CSV JSON payload: `{"fileName":"statement.csv","csv":"transactionDate,description,amountMinor,currency,externalReference\\n2026-12-30,Payment,-150050,INR,ref1"}`. The parser supports quoted fields and escaped quotes, but rejects multiline fields. Maximum 500,000 characters and 2,000 data rows; global JSON body limit is 1 MB. SHA-256 of exact UTF-8 content is unique per organization; renamed duplicate content returns 409. Validated lines, completed import metadata and audit event commit atomically. This initial synchronous endpoint does not persist raw files or implement a background worker; it is not a general-purpose large-file upload service. Use synthetic data only.
+
 ## Security notes
 
 Sessions store only hashes of random tokens. Cookies are HttpOnly and SameSite=Lax, with Secure enabled in production. Authentication endpoints are rate-limited; the current rate-limit store is process-local and must be replaced with a shared store for multi-instance production. Use a non-superuser application DB role without BYPASSRLS. Email verification, password reset, MFA, and production deployment are not implemented.
