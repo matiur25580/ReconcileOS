@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import { openapi } from "./openapi.js";
 import { bankRouter } from "./bank.js";
 import { exceptionRouter } from "./exceptions.js";
 import { reportRouter } from "./reports.js";
@@ -30,6 +31,11 @@ export function createApp() {
     next();
   });
 
+  app.get("/api/v1/openapi.json", (_request, response) => response.json(openapi));
+  app.get("/api/v1/docs", (_request, response) => {
+    response.type("html").send(`<!doctype html><html><head><title>ReconcileOS API</title></head><body><h1>ReconcileOS API</h1><p>OpenAPI 3.1 contract:</p><a href="./openapi.json">View JSON specification</a><p>Use Swagger Editor or another OpenAPI viewer to inspect the contract. No external scripts are loaded.</p></body></html>`);
+  });
+
   app.get("/api/v1/health", (_request, response) => {
     response.status(200).json({
       status: "ok",
@@ -48,6 +54,10 @@ export function createApp() {
 
   app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
     process.stderr.write(`API request failed: ${error instanceof Error ? error.name : "UnknownError"}\n`);
+    if (typeof error === "object" && error !== null && "status" in error && (error.status === 400 || error.status === 413)) {
+      response.status(error.status).json({error:error.status===413?"Request body too large":"Invalid request body"});
+      return;
+    }
     response.status(500).json({ error: "An unexpected server error occurred" });
   });
 
