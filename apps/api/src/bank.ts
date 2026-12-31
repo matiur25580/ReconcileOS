@@ -9,6 +9,7 @@ import { withOrganizationContext } from "./tenant-context.js";
 const accountInput=z.object({name:z.string().trim().min(1).max(160),bankName:z.string().trim().min(1).max(120),accountMask:z.string().regex(/^[0-9]{4}$/).optional(),currency:z.string().regex(/^[A-Z]{3}$/)}).strict();
 const importInput=z.object({fileName:z.string().trim().min(1).max(200).regex(/^[^/\\\x00-\x1f]+\.csv$/i),csv:z.string().min(1).max(500000)}).strict();
 const uuid=z.string().uuid();
+const listInput=z.object({cursor:uuid.optional(),limit:z.coerce.number().int().min(1).max(100).default(25)}).strict();
 const access=[requireAuthentication,requireOrganizationMembership];
 const write=[...access,requireRoles("OWNER","ADMIN","FINANCE_MANAGER","ACCOUNTANT")];
 type Membership={organizationId:string;userId:string};
@@ -81,10 +82,16 @@ bankRouter.post("/:organizationId/bank-accounts/:bankAccountId/statement-imports
     });res.status(201).json({statement});
   }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==="P2002"){res.status(409).json({error:"Statement content already imported"});return;}throw e;}
 });
-bankRouter.get("/:organizationId/statement-imports",...access,async(_req,res)=>{
+bankRouter.get("/:organizationId/statement-imports",...access,async(req,res)=>{
+  const q=listInput.safeParse(req.query);
+  if(!q.success){res.status(400).json({error:"Invalid pagination"});return;}
   const {organizationId}=membership(res);
-  const imports=await withOrganizationContext(prisma,organizationId,tx=>tx.statementImport.findMany({where:{organizationId},select:importSelect,orderBy:{id:"asc"},take:100}));
-  res.json({imports});
+  const {cursor,limit}=q.data;
+  const rows=await withOrganizationContext(prisma,organizationId,tx=>tx.statementImport.findMany({
+    where:{organizationId,...(cursor?{id:{gt:cursor}}:{})},select:importSelect,orderBy:{id:"asc"},take:limit+1,
+  }));
+  const hasMore=rows.length>limit;const imports=rows.slice(0,limit);
+  res.json({imports,nextCursor:hasMore?imports.at(-1)?.id:null});
 });
 
 bankRouter.get("/:organizationId/statement-imports/:importId/lines",...access,async(req,res)=>{
