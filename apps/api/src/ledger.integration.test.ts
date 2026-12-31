@@ -86,7 +86,7 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const raceLedger=await call("ledger-transactions",{ledgerAccountId:account,description:"Concurrent manual settlement",amountMinor:"2500",currency:"USD",transactionDate:"2026-12-30",sourceKey:"manual-race"});
     expect(raceLedger.status).toBe(201);
     const raceLedgerId=(await raceLedger.json() as {transaction:{id:string}}).transaction.id;
-    const raceImport=await call(path,{fileName:"manual-race.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\\n2026-12-30,Concurrent manual settlement,2500,USD,race-ref"});
+    const raceImport=await call(path,{fileName:"manual-race.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\n2026-12-30,Concurrent manual settlement,2500,USD,race-ref"});
     expect(raceImport.status).toBe(201);
     const raceImportId=(await raceImport.json() as {statement:{id:string}}).statement.id;
     const raceLines=await call("statement-imports/"+raceImportId+"/lines",undefined,"GET");
