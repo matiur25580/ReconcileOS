@@ -133,16 +133,20 @@ ledgerRouter.post("/:organizationId/ledger-transactions", ...write, async (req,r
   if (!input.success) { res.status(400).json({error:"Invalid ledger transaction",issues:input.error.issues}); return; }
   const {organizationId,userId} = membership(res);
   try {
-    const result = await withOrganizationContext(prisma, organizationId, async tx => {
-      const account = await tx.ledgerAccount.findFirst({where:{id:input.data.ledgerAccountId,organizationId},select:{currency:true,isActive:true}});
+    const result = await prisma8.transaction(async tx => {
+      await tx.query(
+        prisma8.raw.sql`SELECT set_config('app.current_organization_id', ${organizationId}, true)`
+          .returnsRow({ set_config: "pg/text@1" }).build(),
+      );
+      const account = await tx.orm.public.LedgerAccount.where({id:input.data.ledgerAccountId,organizationId}).select("currency","isActive").first();
       if (!account) return {error:"Ledger account not found",status:404 as const};
       if (!account.isActive || account.currency !== input.data.currency) return {error:"Account is inactive or currency does not match",status:422 as const};
       const {amountMinor,transactionDate,externalReference,sourceKey,...rest} = input.data;
-      const transaction = await tx.ledgerTransaction.create({data:{...rest,organizationId,amountMinor:BigInt(amountMinor),transactionDate:new Date(transactionDate),...(externalReference !== undefined ? {externalReference}:{}),...(sourceKey !== undefined ? {sourceKey}:{})},select:transactionSelect});
-      await tx.auditEvent.create({data:{organizationId,actorId:userId,action:"ledger_transaction.created",entityType:"LedgerTransaction",entityId:transaction.id,metadata:{ledgerAccountId:transaction.ledgerAccountId,amountMinor,currency:transaction.currency}}});
+      const transaction = await tx.orm.public.LedgerTransaction.select("id","ledgerAccountId","externalReference","description","amountMinor","currency","transactionDate","status","sourceKey","createdAt").create({...rest,organizationId,amountMinor:BigInt(amountMinor),transactionDate,...(externalReference !== undefined ? {externalReference}:{}),...(sourceKey !== undefined ? {sourceKey}:{})});
+      await tx.orm.public.AuditEvent.create({organizationId,actorId:userId,action:"ledger_transaction.created",entityType:"LedgerTransaction",entityId:transaction.id,metadata:{ledgerAccountId:transaction.ledgerAccountId,amountMinor,currency:transaction.currency}});
       return {transaction};
     });
     if ("error" in result && result.error !== undefined) { res.status(result.status!).json({error:result.error}); return; }
     res.status(201).json({transaction:transactionView(result.transaction)});
-  } catch(error) { if(conflict(error)){res.status(409).json({error:"Transaction source key already exists"});return;} throw error; }
+  } catch(error) { if(error instanceof Error && "sqlState" in error && error.sqlState === "23505"){res.status(409).json({error:"Transaction source key already exists"});return;} throw error; }
 });
