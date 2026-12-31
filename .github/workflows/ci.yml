@@ -45,8 +45,11 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies
+      - name: Resolve dependencies and generate lockfile
         run: npm install
+
+      - name: Verify reproducible installation from generated lockfile
+        run: npm ci
 
       - name: Validate Prisma schema
         run: npx prisma validate --schema apps/api/prisma/schema.prisma
@@ -84,3 +87,45 @@ jobs:
         run: npm test
         env:
           DATABASE_URL: ${{ env.APP_DATABASE_URL }}
+
+      - name: Upload generated npm lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-lockfile
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7
+
+  commit-lockfile:
+    name: Commit verified npm lockfile
+    needs: quality
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download verified lockfile
+        uses: actions/download-artifact@v4
+        with:
+          name: npm-lockfile
+          path: .
+
+      - name: Commit lockfile when changed
+        run: |
+          if git diff --quiet -- package-lock.json && git ls-files --error-unmatch package-lock.json >/dev/null 2>&1; then
+            echo "Committed lockfile is already current."
+            exit 0
+          fi
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "No lockfile changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Add verified npm lockfile"
+          git push
