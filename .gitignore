@@ -12,4 +12,4 @@ coverage/
 .idea/
 .vscode/
 apps/api/src/generated/prisma/
-apps/api/generated/prisma8/
+apps/api/src/generated/prisma8/
