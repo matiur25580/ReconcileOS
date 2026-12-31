@@ -39,3 +39,25 @@ reconciliationRouter.post("/:organizationId/reconciliation-runs",requireAuthenti
  });
  res.status(result.status).json(result);
 });
+
+reconciliationRouter.post("/:organizationId/reconciliation-matches/manual",requireAuthentication,requireOrganizationMembership,requireRoles("OWNER","ADMIN","FINANCE_MANAGER","ACCOUNTANT"),async(req,res)=>{
+ const input=z.object({statementLineId:z.string().uuid(),ledgerTransactionId:z.string().uuid(),reason:z.string().trim().min(10).max(500)}).strict().safeParse(req.body);
+ if(!input.success){res.status(400).json({error:"Invalid manual match"});return;}
+ const {organizationId,userId}=res.locals.membership as {organizationId:string;userId:string};
+ const {statementLineId,ledgerTransactionId,reason}=input.data;
+ const result=await withOrganizationContext(prisma,organizationId,async tx=>{
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))`;
+  const line=await tx.statementLine.findFirst({where:{id:statementLineId,organizationId}});
+  const ledger=await tx.ledgerTransaction.findFirst({where:{id:ledgerTransactionId,organizationId,status:"PENDING"}});
+  if(!line||!ledger||line.currency!==ledger.currency)return {status:422 as const,error:"Eligible same-currency records required"};
+  const existing=await tx.reconciliationMatch.findFirst({where:{organizationId,status:"CONFIRMED",OR:[{statementLineId},{ledgerTransactionId}]}});
+  if(existing)return {status:409 as const,error:"One of the records is already matched"};
+  const run=await tx.reconciliationRun.create({data:{organizationId,createdById:userId,status:"COMPLETED",startedAt:new Date(),completedAt:new Date(),summary:{manual:true}}});
+  const match=await tx.reconciliationMatch.create({data:{organizationId,runId:run.id,ledgerTransactionId,statementLineId,status:"CONFIRMED",reviewedById:userId,reviewedAt:new Date(),explanation:{rule:"MANUAL",reason}}});
+  await tx.ledgerTransaction.update({where:{id:ledgerTransactionId},data:{status:"MATCHED"}});
+  await tx.reconciliationException.updateMany({where:{organizationId,statementLineId,status:{in:["OPEN","IN_REVIEW"]}},data:{status:"RESOLVED",resolutionNote:reason,resolvedAt:new Date()}});
+  await tx.auditEvent.create({data:{organizationId,actorId:userId,action:"reconciliation.manual_match",entityType:"ReconciliationMatch",entityId:match.id,metadata:{statementLineId,ledgerTransactionId,reason}}});
+  return {status:201 as const,matchId:match.id};
+ });
+ res.status(result.status).json(result);
+});
