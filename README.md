@@ -111,3 +111,15 @@ across currencies. Run summaries are historical snapshots, whereas dashboard cou
 are current. Dashboard queries currently use default database isolation; counts may
 reflect slightly different moments under concurrent writes. Date filters, chronological
 pagination, exports, aging buckets and database snapshot consistency are future work.
+
+
+### API contract
+
+OpenAPI 3.1 JSON: `GET /api/v1/openapi.json`
+Local documentation index: `GET /api/v1/docs`
+
+The contract currently documents endpoint discovery, cookie authentication, pagination
+and generic request/response envelopes. It is not a fully typed client-generation
+contract: detailed endpoint-specific schemas, examples, Swagger UI and independent
+OpenAPI validator integration remain future work. HTTP malformed JSON returns 400;
+oversized request bodies return 413. Development docs load no external scripts.
