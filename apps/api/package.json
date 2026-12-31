@@ -22,7 +22,7 @@
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "zod": "^4.6.7",
-    "express-rate-limit": "^7.5.0",
+    "express-rate-limit": "^8.7.6",
     "@prisma/adapter-pg": "^7.10.1",
     "pg": "^8.22.0",
     "@prisma/orm-postgres": "^8.0.1",
