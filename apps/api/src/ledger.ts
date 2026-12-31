@@ -2,6 +2,7 @@ import { Router } from "express";
 import { Prisma } from "./generated/prisma/client.js";
 import { z } from "zod";
 import { prisma } from "./db.js";
+import { db as prisma8 } from "./prisma/db.js";
 import { requireAuthentication, requireOrganizationMembership, requireRoles } from "./auth.js";
 import { withOrganizationContext } from "./tenant-context.js";
 
@@ -34,9 +35,21 @@ ledgerRouter.get("/:organizationId/ledger-accounts", ...read, async (req,res) =>
   if (!q.success) { res.status(400).json({error:"Invalid pagination"}); return; }
   const {organizationId} = membership(res);
   const {cursor,limit} = q.data;
-  const rows = await withOrganizationContext(prisma, organizationId, tx => tx.ledgerAccount.findMany({
-    where:{organizationId,...(cursor ? {id:{gt:cursor}}:{})}, orderBy:{id:"asc"}, take:limit+1, select:accountSelect,
-  }));
+  const rows = await prisma8.transaction(async tx => {
+    await tx.query(
+      prisma8.raw.sql`SELECT set_config('app.current_organization_id', ${organizationId}, true)`
+        .returnsRow({ set_config: "pg/text@1" })
+        .build(),
+    );
+    const accounts = tx.orm.public.LedgerAccount
+      .where({ organizationId })
+      .select("id", "code", "name", "currency", "isActive", "createdAt")
+      .orderBy(account => account.id.asc());
+    return (cursor
+      ? accounts.where(account => account.id.gt(cursor)).limit(limit + 1)
+      : accounts.limit(limit + 1)
+    ).all();
+  });
   const hasMore = rows.length > limit; const accounts = rows.slice(0,limit);
   res.json({accounts,nextCursor:hasMore ? accounts.at(-1)?.id : null});
 });
