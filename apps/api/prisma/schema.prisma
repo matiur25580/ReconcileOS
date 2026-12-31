@@ -160,6 +160,7 @@ model BankAccount {
   organization Organization @relation(fields:[organizationId], references:[id], onDelete:Cascade)
   imports StatementImport[]
   @@unique([organizationId,name])
+  @@index([organizationId,id])
   @@map("bank_accounts")
 }
 
@@ -181,6 +182,7 @@ model StatementImport {
   lines StatementLine[]
   @@unique([organizationId,fileChecksum])
   @@index([organizationId,status,createdAt])
+  @@index([organizationId,id])
   @@map("statement_imports")
 }
 
