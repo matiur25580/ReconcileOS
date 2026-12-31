@@ -83,6 +83,18 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     expect(confirmed).not.toBeNull();
     await expect(withOrganizationContext(prisma,org,tx=>tx.reconciliationMatch.create({data:{organizationId:org,runId:run,ledgerTransactionId:confirmed!.ledgerTransactionId,statementLineId:confirmed!.statementLineId,status:"CONFIRMED"}}))).rejects.toMatchObject({code:"P2002"});
     expect((await call("reconciliation-dashboard",undefined,"GET")).status).toBe(200);
+    const raceLedger=await call("ledger-transactions",{ledgerAccountId:account,description:"Concurrent manual settlement",amountMinor:"2500",currency:"USD",transactionDate:"2026-12-30",sourceKey:"manual-race"});
+    expect(raceLedger.status).toBe(201);
+    const raceLedgerId=(await raceLedger.json() as {transaction:{id:string}}).transaction.id;
+    const raceImport=await call(path,{fileName:"manual-race.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\\n2026-12-30,Concurrent manual settlement,2500,USD,race-ref"});
+    expect(raceImport.status).toBe(201);
+    const raceImportId=(await raceImport.json() as {statement:{id:string}}).statement.id;
+    const raceLines=await call("statement-imports/"+raceImportId+"/lines",undefined,"GET");
+    const raceLineId=(await raceLines.json() as {lines:Array<{id:string}>}).lines[0]!.id;
+    const manualBody={statementLineId:raceLineId,ledgerTransactionId:raceLedgerId,reason:"Verified concurrent duplicate request"};
+    const concurrent=await Promise.all([call("reconciliation-matches/manual",manualBody),call("reconciliation-matches/manual",manualBody)]);
+    expect(concurrent.map(x=>x.status).sort()).toEqual([201,409]);
+
     await withOrganizationContext(prisma,org,tx=>tx.membership.update({where:{organizationId_userId:{organizationId:org,userId:user}},data:{role:"AUDITOR"}}));
     expect((await call("ledger-accounts",undefined,"GET")).status).toBe(200);
     expect((await call("bank-accounts",undefined,"GET")).status).toBe(200);
