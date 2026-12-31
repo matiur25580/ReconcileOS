@@ -28,7 +28,12 @@ const write = [...read, requireRoles("OWNER","ADMIN","FINANCE_MANAGER","ACCOUNTA
 export const ledgerRouter = Router();
 function membership(response: {locals: Record<string,unknown>}) { return response.locals.membership as Membership; }
 function conflict(error: unknown) { return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002"; }
-function transactionView<T extends {amountMinor:bigint; transactionDate:Date}>(t:T) { return {...t, amountMinor:t.amountMinor.toString(), transactionDate:t.transactionDate.toISOString().slice(0,10)}; }
+function transactionView<T extends {amountMinor:bigint; transactionDate:Date|string}>(t:T) {
+  const transactionDate = t.transactionDate instanceof Date
+    ? t.transactionDate.toISOString().slice(0,10)
+    : t.transactionDate;
+  return {...t, amountMinor:t.amountMinor.toString(), transactionDate};
+}
 
 ledgerRouter.get("/:organizationId/ledger-accounts", ...read, async (req,res) => {
   const q = listInput.safeParse(req.query);
