@@ -71,9 +71,32 @@ ledgerRouter.get("/:organizationId/ledger-transactions", ...read, async (req,res
   if (!q.success) { res.status(400).json({error:"Invalid pagination or account filter"}); return; }
   const {organizationId} = membership(res);
   const {cursor,limit,accountId} = q.data;
-  const rows = await withOrganizationContext(prisma, organizationId, tx => tx.ledgerTransaction.findMany({
-    where:{organizationId,...(accountId ? {ledgerAccountId:accountId}:{}),...(cursor ? {id:{gt:cursor}}:{})},orderBy:{id:"asc"},take:limit+1,select:transactionSelect,
-  }));
+  const rows = await prisma8.transaction(async tx => {
+    await tx.query(
+      prisma8.raw.sql`SELECT set_config('app.current_organization_id', ${organizationId}, true)`
+        .returnsRow({ set_config: "pg/text@1" })
+        .build(),
+    );
+    const transactions = tx.orm.public.LedgerTransaction
+      .where({ organizationId, ...(accountId ? { ledgerAccountId: accountId } : {}) })
+      .select(
+        "id",
+        "ledgerAccountId",
+        "externalReference",
+        "description",
+        "amountMinor",
+        "currency",
+        "transactionDate",
+        "status",
+        "sourceKey",
+        "createdAt",
+      )
+      .orderBy(transaction => transaction.id.asc());
+    return (cursor
+      ? transactions.where(transaction => transaction.id.gt(cursor)).limit(limit + 1)
+      : transactions.limit(limit + 1)
+    ).all();
+  });
   const hasMore = rows.length > limit; const transactions = rows.slice(0,limit);
   res.json({transactions:transactions.map(transactionView),nextCursor:hasMore ? transactions.at(-1)?.id : null});
 });
