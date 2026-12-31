@@ -173,10 +173,9 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     };
     expect(transactionPageTwoBody.transactions).toHaveLength(1);
     expect(transactionPageTwoBody.transactions[0]?.id).not.toBe(transactionPageOneBody.transactions[0]?.id);
-    expect((await call("ledger-transactions?accountId=" + crypto.randomUUID(), undefined, "GET")).json()).resolves.toMatchObject({
-      transactions: [],
-      nextCursor: null,
-    });
+    const emptyAccountFilter = await call("ledger-transactions?accountId=" + crypto.randomUUID(), undefined, "GET");
+    expect(emptyAccountFilter.status).toBe(200);
+    expect(await emptyAccountFilter.json()).toMatchObject({ transactions: [], nextCursor: null });
     expect((await fetch(base + "/organizations/" + other + "/ledger-transactions", { headers: { cookie } })).status).toBe(403);
 
     await withOrganizationContext(prisma,org,tx=>tx.membership.update({where:{organizationId_userId:{organizationId:org,userId:user}},data:{role:"AUDITOR"}}));
