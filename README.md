@@ -76,3 +76,17 @@ lock. Only use synthetic financial data in development. Background processing, r
 listing, exception approval workflow and database-enforced one-to-one constraints remain
 future work; direct database writes outside the reconciliation service are not protected
 by the service-level conflict check.
+
+
+### Exception review API
+
+- GET `/api/v1/organizations/:organizationId/reconciliation-exceptions`
+- GET `/api/v1/organizations/:organizationId/reconciliation-exceptions/:exceptionId`
+- POST `/api/v1/organizations/:organizationId/reconciliation-exceptions/:exceptionId/decision`
+
+Decision body: `{"decision":"APPROVE","comment":"Reviewed supporting evidence"}`.
+OWNER, ADMIN and FINANCE_MANAGER may decide exceptions created by another user.
+APPROVE records an approval and waives the exception; REJECT records a rejection
+and leaves the exception in review. Waiver does not mark a transaction matched.
+Closed decisions cannot be repeated. All decisions and audit events are atomic.
+Pending approval requests, notifications and automatic assignment remain unimplemented.
