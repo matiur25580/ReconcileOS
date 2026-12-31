@@ -1,18 +1,24 @@
-export default function App() {
-  return (
-    <main className="shell">
-      <section className="intro" aria-labelledby="page-title">
-        <p className="eyebrow">FINANCIAL OPERATIONS PLATFORM</p>
-        <h1 id="page-title">ReconcileOS</h1>
-        <p className="description">
-          A controlled workspace for matching financial records, investigating
-          exceptions, and maintaining an auditable reconciliation process.
-        </p>
-        <div className="status" role="status">
-          <span className="status-dot" />
-          Foundation scaffold initialized
-        </div>
-      </section>
-    </main>
-  );
+import {useState,type FormEvent} from "react";
+import {BrowserRouter,Routes,Route,Navigate,NavLink,Outlet,useNavigate} from "react-router-dom";
+import {QueryClient,QueryClientProvider,useQuery,useQueryClient} from "@tanstack/react-query";
+import {api,ApiError,orgPath,type Session,type Context,type Dashboard} from "./api";
+const client=new QueryClient({defaultOptions:{queries:{retry:(count,error)=>!(error instanceof ApiError&&error.status===401)&&count<1,staleTime:30000}}});
+const menu=[{path:"",label:"Overview",roles:[]},{path:"ledger",label:"Ledger",roles:[]},{path:"statements",label:"Bank statements",roles:[]},{path:"exceptions",label:"Exceptions",roles:[]},{path:"approvals",label:"Approvals",roles:["OWNER","ADMIN","FINANCE_MANAGER"]},{path:"reports",label:"Reports",roles:[]}];
+const message=(e:unknown)=>e instanceof Error?e.message:"Something went wrong";
+function Auth({register=false}:{register?:boolean}){
+ const nav=useNavigate(),qc=useQueryClient();const [error,setError]=useState(""),[busy,setBusy]=useState(false);
+ async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();setError("");setBusy(true);const form=new FormData(e.currentTarget);
+ const body=Object.fromEntries(form.entries());try{const result=await api<Session>("/auth/"+(register?"register":"login"),{method:"POST",body:JSON.stringify(body)});qc.setQueryData(["session"],result);nav(result.organization?"/app/"+result.organization.id:"/app",{replace:true});}catch(e){setError(message(e));}finally{setBusy(false);}}
+ return <main className="auth"><section><p className="eyebrow">RECONCILEOS</p><h1>{register?"Create your workspace":"Welcome back"}</h1><p>Secure financial operations and reconciliation.</p><form onSubmit={submit}>{register&&<><label>Display name<input name="displayName" autoComplete="name" required minLength={2}/></label><label>Organization name<input name="organizationName" required minLength={2}/></label></>}<label>Email<input name="email" type="email" autoComplete="email" required/></label><label>Password<input name="password" type="password" autoComplete={register?"new-password":"current-password"} minLength={register?12:1} required/></label>{error&&<p role="alert">{error}</p>}<button disabled={busy}>{busy?"Please wait…":register?"Register":"Sign in"}</button></form><NavLink to={register?"/login":"/register"}>{register?"Already registered? Sign in":"Create an organization"}</NavLink></section></main>;
 }
+function Gate(){const session=useQuery({queryKey:["session"],queryFn:()=>api<Session>("/auth/me")});if(session.isPending)return <p role="status">Checking session…</p>;if(session.isError){if(session.error instanceof ApiError&&session.error.status===401)return <Navigate to="/login" replace/>;return <p role="alert">{message(session.error)} <button onClick={()=>void session.refetch()}>Retry</button></p>;}return <Outlet/>;}
+function SelectWorkspace(){const [id,setId]=useState("");const nav=useNavigate();return <main className="auth"><section><h1>Open workspace</h1><p>Enter an organization ID you have access to. Login does not return memberships.</p><form onSubmit={e=>{e.preventDefault();nav("/app/"+encodeURIComponent(id));}}><label>Organization ID<input required value={id} onChange={e=>setId(e.target.value)} pattern="[0-9a-fA-F-]{36}"/></label><button>Open workspace</button></form></section></main>;}
+function Layout(){const nav=useNavigate(),qc=useQueryClient();const [open,setOpen]=useState(false),[error,setError]=useState("");const id=locationId();const context=useQuery({queryKey:["context",id],queryFn:()=>api<Context>(orgPath(id,"/context"))});
+ async function logout(){try{await api<void>("/auth/logout",{method:"POST"});qc.clear();nav("/login",{replace:true});}catch(e){setError(message(e));}}
+ if(context.isPending)return <p role="status">Loading workspace…</p>;if(context.isError)return <main><p role="alert">{message(context.error)}</p><NavLink to="/app">Choose another workspace</NavLink></main>;
+ return <div className="layout"><header><button aria-expanded={open} aria-controls="sidebar" onClick={()=>setOpen(!open)}>Menu</button><strong>ReconcileOS</strong><span>{context.data.role}</span><button onClick={()=>void logout()}>Sign out</button></header><aside id="sidebar" className={open?"open":""}><nav aria-label="Workspace">{menu.filter(m=>!m.roles.length||m.roles.includes(context.data.role)).map(m=><NavLink key={m.path} end={!m.path} to={m.path?"/app/"+id+"/"+m.path:"/app/"+id} onClick={()=>setOpen(false)}>{m.label}</NavLink>)}</nav><NavLink to="/app">Switch workspace</NavLink></aside><main>{error&&<p role="alert">{error}</p>}<Outlet context={id}/></main></div>;
+}
+function locationId(){const path=window.location.pathname.split("/");return path[2]??"";}
+function Overview(){const id=locationId();const q=useQuery({queryKey:["dashboard",id],queryFn:()=>api<Dashboard>(orgPath(id,"/reconciliation-dashboard"))});if(q.isPending)return <p role="status">Loading dashboard…</p>;if(q.isError)return <p role="alert">{message(q.error)} <button onClick={()=>void q.refetch()}>Retry</button></p>;const d=q.data;return <><h1>Reconciliation overview</h1><div className="metrics">{[["Pending ledger",d.pendingLedgerCount],["Confirmed matches",d.matches.CONFIRMED??0],["Open exceptions",d.exceptions.OPEN??0],["Completed runs",d.runs.COMPLETED??0]].map(([label,value])=><article key={label}><p>{label}</p><strong>{value}</strong></article>)}</div><h2>Pending by currency</h2>{d.pendingLedgerByCurrency.length?<ul>{d.pendingLedgerByCurrency.map(t=><li key={t.currency}>{t.currency}: {t.count} transactions · {t.netAmountMinor} minor units</li>)}</ul>:<p>No pending balances.</p>}</>;}
+function Placeholder(){return <><h1>Workspace module</h1><p>Detailed workflows are under development.</p></>;}
+export default function App(){return <QueryClientProvider client={client}><BrowserRouter><Routes><Route path="/login" element={<Auth/>}/><Route path="/register" element={<Auth register/>}/><Route element={<Gate/>}><Route path="/app" element={<SelectWorkspace/>}/><Route path="/app/:organizationId" element={<Layout/>}><Route index element={<Overview/>}/>{menu.slice(1).map(m=><Route key={m.path} path={m.path} element={<Placeholder/>}/>)}</Route></Route><Route path="*" element={<Navigate to="/app" replace/>}/></Routes></BrowserRouter></QueryClientProvider>;}
