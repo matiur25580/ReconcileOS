@@ -79,6 +79,9 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     expect(matchResponse.status).toBe(200);
     const matchBody=await matchResponse.json() as {matches:Array<{status:string;explanation:{rule:string}}>};
     expect(matchBody.matches).toHaveLength(1);expect(matchBody.matches[0]?.status).toBe("CONFIRMED");
+    const confirmed=await withOrganizationContext(prisma,org,tx=>tx.reconciliationMatch.findFirst({where:{runId:run,status:"CONFIRMED"}}));
+    expect(confirmed).not.toBeNull();
+    await expect(withOrganizationContext(prisma,org,tx=>tx.reconciliationMatch.create({data:{organizationId:org,runId:run,ledgerTransactionId:confirmed!.ledgerTransactionId,statementLineId:confirmed!.statementLineId,status:"CONFIRMED"}}))).rejects.toMatchObject({code:"P2002"});
     expect((await call("reconciliation-dashboard",undefined,"GET")).status).toBe(200);
     await withOrganizationContext(prisma,org,tx=>tx.membership.update({where:{organizationId_userId:{organizationId:org,userId:user}},data:{role:"AUDITOR"}}));
     expect((await call("ledger-accounts",undefined,"GET")).status).toBe(200);
