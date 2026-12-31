@@ -87,7 +87,10 @@ ledgerRouter.post("/:organizationId/ledger-accounts", ...write, async (req,res) 
     });
     res.status(201).json({account});
   } catch(error) {
-    if(conflict(error)){res.status(409).json({error:"Ledger account code already exists"});return;}
+    if (error instanceof Error && "sqlState" in error && error.sqlState === "23505") {
+      res.status(409).json({error:"Ledger account code already exists"});
+      return;
+    }
     throw error;
   }
 });
