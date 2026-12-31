@@ -123,3 +123,15 @@ and generic request/response envelopes. It is not a fully typed client-generatio
 contract: detailed endpoint-specific schemas, examples, Swagger UI and independent
 OpenAPI validator integration remain future work. HTTP malformed JSON returns 400;
 oversized request bodies return 413. Development docs load no external scripts.
+
+
+### Reconciliation workspace UI
+
+The React application now provides ledger account and transaction forms, bank account
+creation, CSV statement import, reconciliation run creation, run history, confirmed-match
+inspection, pending-ledger review and manual matching. Statement lines are available through
+`GET /api/v1/organizations/:organizationId/statement-imports/:importId/lines`.
+Manual matches require a reason and are audited. Matching and statement retrieval remain
+bounded to the API's documented synchronous/import limits; cursor-based UI pagination,
+advanced filters, richer statement-to-ledger comparison, and browser E2E coverage remain
+future work.
