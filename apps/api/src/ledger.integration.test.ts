@@ -72,6 +72,18 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const bankResponse=await call("bank-accounts",{name:"Operating Bank",bankName:"Test Bank",currency:"USD",accountMask:"1234"});
     expect(bankResponse.status).toBe(201);
     const bank=(await bankResponse.json() as {account:{id:string}}).account;
+    const bankAudit=()=>withOrganizationContext(prisma,org,tx=>tx.auditEvent.findMany({where:{entityId:bank.id,action:"bank_account.created"}}));
+    expect(await bankAudit()).toHaveLength(1);
+    expect((await call("bank-accounts",{name:"Operating Bank",bankName:"Duplicate Bank",currency:"USD"})).status).toBe(409);
+    expect(await bankAudit()).toHaveLength(1);
+    const concurrentBankCreates=await Promise.all([
+      call("bank-accounts",{name:"Concurrent Bank",bankName:"Bank A",currency:"USD"}),
+      call("bank-accounts",{name:"Concurrent Bank",bankName:"Bank B",currency:"USD"}),
+    ]);
+    expect(concurrentBankCreates.map(response=>response.status).sort()).toEqual([201,409]);
+    const concurrentBank=(await concurrentBankCreates.find(response=>response.status===201)!.json() as {account:{id:string}}).account;
+    const concurrentBankAudits=await withOrganizationContext(prisma,org,tx=>tx.auditEvent.findMany({where:{entityId:concurrentBank.id,action:"bank_account.created"}}));
+    expect(concurrentBankAudits).toHaveLength(1);
     for (const suffix of ["Savings", "Reserve"]) {
       const created = await call("bank-accounts", { name: suffix, bankName: "Test Bank", currency: "USD" });
       expect(created.status).toBe(201);
