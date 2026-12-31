@@ -11,7 +11,7 @@ const PASSWORD_COST = 32768;
 const PASSWORD_BLOCK_SIZE = 8;
 const PASSWORD_PARALLELIZATION = 1;
 const PASSWORD_KEY_LENGTH = 64;
-const DUMMY_PASSWORD_HASH = `scrypt${PASSWORD_COST}${PASSWORD_BLOCK_SIZE}${PASSWORD_PARALLELIZATION}$00112233445566778899aabbccddeeff${"00".repeat(PASSWORD_KEY_LENGTH)}`;
+const DUMMY_PASSWORD_HASH = ["scrypt", PASSWORD_COST, PASSWORD_BLOCK_SIZE, PASSWORD_PARALLELIZATION, "00112233445566778899aabbccddeeff", "00".repeat(PASSWORD_KEY_LENGTH)].join("$");
 
 const registerSchema = z.object({
   email: z.string().trim().email().max(320),
@@ -65,12 +65,18 @@ async function hashPassword(password: string): Promise<string> {
 async function verifyPassword(password: string, encoded: string | null): Promise<boolean> {
   if (!encoded) return false;
   const [algorithm, cost, blockSize, parallelization, saltHex, keyHex] = encoded.split("$");
-  if (algorithm !== "scrypt" || !cost || !blockSize || !parallelization || !saltHex || !keyHex) {
+  if (
+    algorithm !== "scrypt" ||
+    cost !== String(PASSWORD_COST) ||
+    blockSize !== String(PASSWORD_BLOCK_SIZE) ||
+    parallelization !== String(PASSWORD_PARALLELIZATION) ||
+    !saltHex || !/^[0-9a-f]{32}$/i.test(saltHex) ||
+    !keyHex || !/^[0-9a-f]{128}$/i.test(keyHex)
+  ) {
     return false;
   }
   const salt = Buffer.from(saltHex, "hex");
   const expected = Buffer.from(keyHex, "hex");
-  if (salt.length !== 16 || expected.length !== PASSWORD_KEY_LENGTH) return false;
 
   const actual = await derivePasswordKey(
     password,
