@@ -56,3 +56,28 @@ For future schema changes, create a new reviewed migration with npm run db:migra
 CI provisions PostgreSQL, applies committed migrations with the migration credential, grants least-privilege access to a separate non-owner application role, then runs tests using that role. Tests verify RLS isolation, BIGINT precision, duplicate constraints, registration, login session cookies, membership denial, role restrictions, logout revocation, and cross-origin mutation rejection.
 
 The current API is an implementation baseline, not a complete identity product. Email verification, password reset, MFA, invitations, account recovery, session rotation/revocation on credential changes, shared distributed rate limiting, and production secret/role provisioning remain release requirements.
+
+## Reconciliation integrity and security hardening
+
+The forward migration `20261231030000_confirmed_match_uniqueness` adds two PostgreSQL
+partial unique indexes: a statement line can appear in at most one CONFIRMED match per
+organization, and a ledger transaction can appear in at most one CONFIRMED match per
+organization. Non-confirmed historical/review records are not constrained by these
+indexes. Application writes also take an organization-scoped transaction advisory lock;
+the database indexes are the final integrity boundary if another writer bypasses that
+service path.
+
+Password verification uses scrypt with fixed, bounded parameters. Unknown-account login
+uses a syntactically valid dummy scrypt record so the password derivation path is still
+executed before returning the same generic 401 response. Stored hash parameters and
+hex-encoded salt/key lengths are validated before invoking scrypt.
+
+The integration suite covers two simultaneous manual-match requests for the same pair
+(one succeeds and the other receives a conflict), database rejection of duplicate
+confirmed matches, unknown-account login, and baseline Helmet response headers. The
+CI workflow runs schema validation, migration deployment/status, restricted-role
+connectivity, TypeScript checks, builds, unit tests, and PostgreSQL/RLS integration tests.
+
+Operational follow-ups before production include a shared rate-limit store for multiple
+API instances, browser-level E2E coverage, dependency vulnerability remediation, managed
+secret rotation, backups/restore drills, and load/concurrency testing at realistic scale.
