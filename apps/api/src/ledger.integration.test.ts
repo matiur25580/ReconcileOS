@@ -30,6 +30,14 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const a=await call("ledger-accounts",{code:"CASH",name:"Cash",currency:"USD"});
     expect(a.status).toBe(201); account=(await a.json() as {account:{id:string}}).account.id;
     expect((await call("ledger-accounts",{code:"CASH",name:"Duplicate",currency:"USD"})).status).toBe(409);
+    const concurrent = await Promise.all([
+      call("ledger-accounts",{code:"RACE",name:"Race A",currency:"USD"}),
+      call("ledger-accounts",{code:"RACE",name:"Race B",currency:"USD"}),
+    ]);
+    expect(concurrent.map(response=>response.status).sort()).toEqual([201,409]);
+    const raceAccount = (await concurrent.find(response=>response.status===201)!.json() as {account:{id:string}}).account;
+    const raceEvents = await withOrganizationContext(prisma,org,tx=>tx.auditEvent.findMany({where:{entityId:raceAccount.id,action:"ledger_account.created"}}));
+    expect(raceEvents).toHaveLength(1);
     for (const [code, name] of [["RESERVE", "Reserve"], ["CLEARING", "Clearing"]] as const) {
       expect((await call("ledger-accounts", { code, name, currency: "USD" })).status).toBe(201);
     }
