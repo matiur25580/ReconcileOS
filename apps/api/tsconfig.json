@@ -14,9 +14,11 @@
     "types": [
       "node",
       "vitest/globals"
-    ]
+    ],
+    "resolveJsonModule": true
   },
   "include": [
-    "src/**/*.ts"
+    "src/**/*.ts",
+    "generated/prisma8/**/*.d.ts"
   ]
 }
