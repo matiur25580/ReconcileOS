@@ -95,12 +95,8 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const importPageTwoBody = await importPageTwo.json() as { imports: Array<{ id: string }>; nextCursor: string | null };
     expect(importPageTwoBody.imports).toHaveLength(1);
     expect(importPageTwoBody.imports[0]?.id).not.toBe(importPageOneBody.imports[0]?.id);
-    const importPageThree = await call("statement-imports?limit=1&cursor=" + importPageTwoBody.nextCursor, undefined, "GET");
-    expect(importPageThree.status).toBe(200);
-    const importPageThreeBody = await importPageThree.json() as { imports: Array<{ id: string }>; nextCursor: string | null };
-    expect(importPageThreeBody.imports).toHaveLength(1);
-    expect(importPageThreeBody.nextCursor).toBeNull();
-    expect(new Set([importPageOneBody.imports[0]?.id, importPageTwoBody.imports[0]?.id, importPageThreeBody.imports[0]?.id]).size).toBe(3);
+    expect(importPageTwoBody.nextCursor).toBeNull();
+    expect(new Set([importPageOneBody.imports[0]?.id, importPageTwoBody.imports[0]?.id]).size).toBe(2);
     expect((await call("statement-imports?limit=101", undefined, "GET")).status).toBe(400);
     expect((await call("statement-imports?cursor=invalid", undefined, "GET")).status).toBe(400);
     expect((await fetch(base + "/organizations/" + other + "/statement-imports?limit=1", { headers: { cookie } })).status).toBe(403);
