@@ -23,6 +23,7 @@ ReconcileOS is an enterprise-oriented financial reconciliation platform for fina
 
 - React + TypeScript frontend.
 - Node.js + Express + TypeScript API.
+- Zod 4 runtime validation for API inputs.
 - PostgreSQL and Prisma ORM.
 - PostgreSQL Row-Level Security for tenant isolation.
 - Database-backed opaque sessions, scrypt password hashing, organization membership checks, and role-based access control.
