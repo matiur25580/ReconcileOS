@@ -24,7 +24,7 @@ ReconcileOS is an enterprise-oriented financial reconciliation platform for fina
 - React + TypeScript frontend.
 - Node.js + Express + TypeScript API.
 - Zod 4 runtime validation for API inputs.
-- PostgreSQL with Prisma ORM 7.10.1, the generated ESM Prisma Client, and the `pg` driver adapter.
+- PostgreSQL with Prisma ORM 7.10.1 for legacy routes and Prisma ORM 8 for migrated routes, using typed ESM clients and the `pg` driver.
 - Prisma CLI configuration is isolated in `apps/api/prisma.config.ts`; existing SQL migrations and PostgreSQL RLS policies remain the source of database changes.
 - PostgreSQL Row-Level Security for tenant isolation.
 - Database-backed opaque sessions, scrypt password hashing, organization membership checks, and role-based access control.
@@ -169,4 +169,4 @@ The Prisma PostgreSQL driver adapter uses a bounded connection pool with an expl
 
 ### Prisma 8 route migration status
 
-Prisma ORM 8 runs beside Prisma ORM 7 during the incremental migration. The authenticated `GET /api/v1/auth/me` profile read now uses the Prisma 8 typed ORM client. Other API routes and the existing Prisma 7 migration workflow remain unchanged until each route has been migrated and verified. The profile integration test asserts the exact response fields so internal user properties are not exposed.
+Prisma ORM 8 runs beside Prisma ORM 7 during the incremental migration. The authenticated `GET /api/v1/auth/me` profile read and `GET /api/v1/organizations/:organizationId/ledger-accounts` listing now use the Prisma 8 typed ORM client. The ledger account read sets `app.current_organization_id` inside the same Prisma 8 transaction as the query, preserving PostgreSQL RLS context, and retains UUID keyset pagination. Integration coverage checks multi-page results and rejects cross-organization access. Other API routes and the existing Prisma 7 migration workflow remain unchanged until each route has been migrated and verified.
