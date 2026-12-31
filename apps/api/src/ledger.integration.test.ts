@@ -68,6 +68,9 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const matchingImport=await call(path,{fileName:"matching.csv",csv:matchingCsv});
     expect(matchingImport.status).toBe(201);
     const importId=(await matchingImport.json() as {statement:{id:string}}).statement.id;
+    const lineResponse=await call("statement-imports/"+importId+"/lines",undefined,"GET");
+    expect(lineResponse.status).toBe(200);
+    expect(await lineResponse.json()).toMatchObject({lines:[{lineNumber:1,amountMinor:"9007199254740993",currency:"USD"}]});
     const runResponse=await call("reconciliation-runs",{importId,ledgerAccountId:account});
     expect(runResponse.status).toBe(201);
     const run=(await runResponse.json() as {runId:string}).runId;
