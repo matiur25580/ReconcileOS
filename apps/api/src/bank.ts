@@ -49,10 +49,16 @@ export function parseStatement(csv:string,accountCurrency:string){
   });
 }
 export const bankRouter=Router();
-bankRouter.get("/:organizationId/bank-accounts",...access,async(_req,res)=>{
+bankRouter.get("/:organizationId/bank-accounts",...access,async(req,res)=>{
+  const q=listInput.safeParse(req.query);
+  if(!q.success){res.status(400).json({error:"Invalid pagination"});return;}
   const {organizationId}=membership(res);
-  const accounts=await withOrganizationContext(prisma,organizationId,tx=>tx.bankAccount.findMany({where:{organizationId},select:accountSelect,orderBy:{id:"asc"},take:100}));
-  res.json({accounts});
+  const {cursor,limit}=q.data;
+  const rows=await withOrganizationContext(prisma,organizationId,tx=>tx.bankAccount.findMany({
+    where:{organizationId,...(cursor?{id:{gt:cursor}}:{})},select:accountSelect,orderBy:{id:"asc"},take:limit+1,
+  }));
+  const hasMore=rows.length>limit;const accounts=rows.slice(0,limit);
+  res.json({accounts,nextCursor:hasMore?accounts.at(-1)?.id:null});
 });
 bankRouter.post("/:organizationId/bank-accounts",...write,async(req,res)=>{
   const input=accountInput.safeParse(req.body);if(!input.success){res.status(400).json({error:"Invalid bank account"});return;}
