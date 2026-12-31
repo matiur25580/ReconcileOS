@@ -1,11 +1,11 @@
 import {createServer} from "node:http";
-import {PrismaClient} from "@prisma/client";
+import { createPrismaClient } from "./db.js";
 import {describe,it,expect} from "vitest";
 import {createApp} from "./app.js";
 import {withOrganizationContext} from "./tenant-context.js";
 describe.skipIf(!process.env.DATABASE_URL)("exception approval API",()=>{
  it("enforces maker-checker, tenant scope, role and immutable closed decisions",async()=>{
-  const db=new PrismaClient();const server=createServer(createApp());await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+  const db=createPrismaClient();const server=createServer(createApp());await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
   const address=server.address();if(!address||typeof address==="string")throw new Error("port");const base="http://127.0.0.1:"+address.port+"/api/v1";
   const register=async()=>{const r=await fetch(base+"/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:crypto.randomUUID()+"@example.test",displayName:"Exception Tester",password:"Correct-Horse-Battery-42!",organizationName:"Exception Test"})});expect(r.status).toBe(201);return {data:await r.json() as {organization:{id:string};user:{id:string}},cookie:r.headers.get("set-cookie")!.split(";")[0]!};};
   const users:Array<{data:{organization:{id:string};user:{id:string}};cookie:string}>=[];
