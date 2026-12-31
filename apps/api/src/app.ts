@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { bankRouter } from "./bank.js";
+import { exceptionRouter } from "./exceptions.js";
 import { ledgerRouter } from "./ledger.js";
 import { reconciliationRouter } from "./reconciliation.js";
 import { authRouter, organizationRouter } from "./auth.js";
@@ -41,6 +42,7 @@ export function createApp() {
   app.use("/api/v1/organizations", ledgerRouter);
   app.use("/api/v1/organizations", bankRouter);
   app.use("/api/v1/organizations", reconciliationRouter);
+  app.use("/api/v1/organizations", exceptionRouter);
 
   app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
     process.stderr.write(`API request failed: ${error instanceof Error ? error.name : "UnknownError"}\n`);
