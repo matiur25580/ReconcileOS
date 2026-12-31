@@ -52,7 +52,7 @@ jobs:
         run: npm ci
 
       - name: Validate Prisma schema
-        run: npx prisma validate --schema apps/api/prisma/schema.prisma
+        run: npx prisma validate --config apps/api/prisma.config.ts
 
       - name: Generate Prisma client
         run: npm run db:generate --workspace @reconcileos/api
@@ -61,7 +61,7 @@ jobs:
         run: npm run db:migrate:deploy --workspace @reconcileos/api
 
       - name: Verify migration history is up to date
-        run: npx prisma migrate status --schema apps/api/prisma/schema.prisma
+        run: npx prisma migrate status --config apps/api/prisma.config.ts
 
       - name: Create restricted application database role
         run: |
