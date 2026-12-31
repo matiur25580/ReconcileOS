@@ -69,7 +69,9 @@ describe.skipIf(!databaseUrl)("authentication, organization membership and RBAC"
 
     const me = await fetch(`${baseUrl}/api/v1/auth/me`, { headers: { cookie } });
     expect(me.status).toBe(200);
-    expect(await me.json()).toMatchObject({ user: { id: userId } });
+    expect(await me.json()).toEqual({
+      user: { id: userId, email: testEmail, displayName: "Reconcile Test Owner" },
+    });
 
     const contextUrl = `${baseUrl}/api/v1/organizations/${organizationId}/context`;
     const context = await fetch(contextUrl, { headers: { cookie } });
