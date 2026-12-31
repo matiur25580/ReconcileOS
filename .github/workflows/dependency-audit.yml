@@ -50,7 +50,12 @@ jobs:
               "|---|---:|",
               ...["critical", "high", "moderate", "low", "info"].map(key => `| ${key} | ${counts[key] ?? 0} |`),
               "",
-              total === 0 ? "No known vulnerabilities were reported by npm audit." : `npm audit reported ${total} finding(s). Review the attached JSON report and remediate before production use.`
+              total === 0 ? "No known vulnerabilities were reported by npm audit." : `npm audit reported ${total} finding(s). Review the attached JSON report and remediate before production use.`,
+              "",
+              "### Affected packages",
+              ...Object.entries(report.vulnerabilities ?? {}).map(([name, item]) => `- **${name}** (${item.severity}; affected ${item.range}); suggested fix: ${item.fixAvailable ? `${item.fixAvailable.name ?? name}@${item.fixAvailable.version}` : "no automatic fix"}`),
+              "",
+              "The generated package-lock.json is included in this artifact for reproducible installation review."
             ].join("\\n");
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + "\\n");
             console.log(summary);
@@ -64,6 +69,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: npm-audit-report
-          path: npm-audit-report.json
+          path: |
+            npm-audit-report.json
+            package-lock.json
           if-no-files-found: warn
           retention-days: 14
