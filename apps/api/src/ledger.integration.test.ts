@@ -30,6 +30,20 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const a=await call("ledger-accounts",{code:"CASH",name:"Cash",currency:"USD"});
     expect(a.status).toBe(201); account=(await a.json() as {account:{id:string}}).account.id;
     expect((await call("ledger-accounts",{code:"CASH",name:"Duplicate",currency:"USD"})).status).toBe(409);
+    for (const [code, name] of [["RESERVE", "Reserve"], ["CLEARING", "Clearing"]] as const) {
+      expect((await call("ledger-accounts", { code, name, currency: "USD" })).status).toBe(201);
+    }
+    const firstPage = await call("ledger-accounts?limit=1", undefined, "GET");
+    expect(firstPage.status).toBe(200);
+    const firstPageBody = await firstPage.json() as { accounts: Array<{ id: string }>; nextCursor: string | null };
+    expect(firstPageBody.accounts).toHaveLength(1);
+    expect(firstPageBody.nextCursor).toBe(firstPageBody.accounts[0]?.id);
+    const secondPage = await call("ledger-accounts?limit=1&cursor=" + firstPageBody.nextCursor, undefined, "GET");
+    expect(secondPage.status).toBe(200);
+    const secondPageBody = await secondPage.json() as { accounts: Array<{ id: string }>; nextCursor: string | null };
+    expect(secondPageBody.accounts).toHaveLength(1);
+    expect(secondPageBody.accounts[0]?.id).not.toBe(firstPageBody.accounts[0]?.id);
+    expect((await fetch(base + "/organizations/" + other + "/ledger-accounts", { headers: { cookie } })).status).toBe(403);
     const events=await withOrganizationContext(prisma,org,tx=>tx.auditEvent.findMany({where:{entityId:account}}));
     expect(events).toHaveLength(1); expect(events[0]?.action).toBe("ledger_account.created");
   });
