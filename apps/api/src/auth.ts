@@ -3,6 +3,7 @@ import { Router, type Request, type Response, type NextFunction } from "express"
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { prisma } from "./db.js";
+import { db as prisma8 } from "./prisma/db.js";
 import { withOrganizationContext } from "./tenant-context.js";
 
 const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME ?? "reconcileos.sid";
@@ -291,10 +292,10 @@ authRouter.post("/logout", requireAuthentication, async (_request, response) => 
 
 authRouter.get("/me", requireAuthentication, async (_request, response) => {
   const auth = response.locals.auth as AuthContext;
-  const user = await prisma.user.findUnique({
-    where: { id: auth.userId },
-    select: { id: true, email: true, displayName: true },
-  });
+  const user = await prisma8.orm.public.User
+    .where({ id: auth.userId })
+    .select("id", "email", "displayName")
+    .first();
   if (!user) {
     response.status(401).json({ error: "Authentication required" });
     return;
