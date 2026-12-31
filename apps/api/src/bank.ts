@@ -118,9 +118,17 @@ bankRouter.get("/:organizationId/statement-imports",...access,async(req,res)=>{
   if(!q.success){res.status(400).json({error:"Invalid pagination"});return;}
   const {organizationId}=membership(res);
   const {cursor,limit}=q.data;
-  const rows=await withOrganizationContext(prisma,organizationId,tx=>tx.statementImport.findMany({
-    where:{organizationId,...(cursor?{id:{gt:cursor}}:{})},select:importSelect,orderBy:{id:"asc"},take:limit+1,
-  }));
+  const rows=await prisma8.transaction(async tx=>{
+    await tx.query(
+      prisma8.raw.sql`SELECT set_config('app.current_organization_id', ${organizationId}, true)`
+        .returnsRow({set_config:"pg/text@1"}).build(),
+    );
+    const imports=tx.orm.public.StatementImport
+      .where({organizationId})
+      .select("id","bankAccountId","fileName","fileChecksum","status","rowCount","createdAt","completedAt")
+      .orderBy(statement=>statement.id.asc());
+    return (cursor?imports.where(statement=>statement.id.gt(cursor)).limit(limit+1):imports.limit(limit+1)).all();
+  });
   const hasMore=rows.length>limit;const imports=rows.slice(0,limit);
   res.json({imports,nextCursor:hasMore?imports.at(-1)?.id:null});
 });
