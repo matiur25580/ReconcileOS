@@ -24,6 +24,7 @@ export const openapi={
  [orgPath("/bank-accounts")]:{parameters:[org],get:operation("List bank accounts"),post:operation("Create bank account",201,true,true)},
  [orgPath("/bank-accounts/{bankAccountId}/statement-imports")]:orgItem("","post","Import bounded CSV statement",201,true,[param("bankAccountId")]),
  [orgPath("/statement-imports")]:orgItem("","get","List statement imports"),
+ [orgPath("/statement-imports/{importId}/lines")]:orgItem("","get","List statement import lines",200,false,[param("importId")]),
  [orgPath("/reconciliation-runs")]:{parameters:[org],get:{...operation("Run history"),parameters:page},post:operation("Start reconciliation",201,true,true)},
  [orgPath("/reconciliation-runs/{runId}")]:orgItem("","get","Run details",200,false,[param("runId")]),
  [orgPath("/reconciliation-runs/{runId}/matches")]:orgItem("","get","Run matches",200,false,[param("runId"),...page]),
