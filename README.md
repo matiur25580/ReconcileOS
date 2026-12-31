@@ -135,3 +135,15 @@ Manual matches require a reason and are audited. Matching and statement retrieva
 bounded to the API's documented synchronous/import limits; cursor-based UI pagination,
 advanced filters, richer statement-to-ledger comparison, and browser E2E coverage remain
 future work.
+
+
+### Exception and approval management UI
+
+The workspace includes an exception queue with status filtering, a dedicated approval
+inbox, exception detail, maker-checker-aware approve/reject controls, approval history,
+and audit event history. Exception details return up to 100 audit events in ascending
+event time. Only OWNER, ADMIN, and FINANCE_MANAGER can decide; the creator is blocked
+from reviewing their own exception. Approving waives the exception but deliberately does
+not mark the underlying financial transaction as reconciled. Rejected decisions return
+the exception to IN_REVIEW. The queue currently displays the first API page; cursor-based
+load-more, actor display names, and browser E2E coverage remain planned improvements.
