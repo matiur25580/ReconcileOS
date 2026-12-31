@@ -13,6 +13,12 @@ describe.skipIf(!process.env.DATABASE_URL)("exception approval API",()=>{
    const maker=await register();users.push(maker);const reviewer=await register();users.push(reviewer);
    const org=maker.data.organization.id;
    await withOrganizationContext(db,org,tx=>tx.membership.create({data:{organizationId:org,userId:reviewer.data.user.id,role:"FINANCE_MANAGER"}}));
+   const dashboard=await fetch(base+"/organizations/"+org+"/reconciliation-dashboard",{headers:{cookie:reviewer.cookie}});
+   expect(dashboard.status).toBe(200);
+   const stats=await dashboard.json() as {pendingLedgerCount:number};expect(stats.pendingLedgerCount).toBe(0);
+   expect((await fetch(base+"/organizations/"+org+"/reconciliation-runs?limit=0",{headers:{cookie:reviewer.cookie}})).status).toBe(400);
+   expect((await fetch(base+"/organizations/"+org+"/reconciliation-runs/"+crypto.randomUUID(),{headers:{cookie:reviewer.cookie}})).status).toBe(404);
+   expect((await fetch(base+"/organizations/"+reviewer.data.organization.id+"/reconciliation-dashboard",{headers:{cookie:maker.cookie}})).status).toBe(403);
    const item=await withOrganizationContext(db,org,tx=>tx.reconciliationException.create({data:{organizationId:org,createdById:maker.data.user.id,reasonCode:"UNMATCHED_STATEMENT",description:"Missing transaction"}}));
    const url=base+"/organizations/"+org+"/reconciliation-exceptions/"+item.id+"/decision";
    const call=(cookie:string,decision:string)=>fetch(url,{method:"POST",headers:{cookie,"content-type":"application/json"},body:JSON.stringify({decision,comment:"Reviewed supporting evidence"})});
