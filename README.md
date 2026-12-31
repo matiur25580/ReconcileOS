@@ -90,3 +90,24 @@ APPROVE records an approval and waives the exception; REJECT records a rejection
 and leaves the exception in review. Waiver does not mark a transaction matched.
 Closed decisions cannot be repeated. All decisions and audit events are atomic.
 Pending approval requests, notifications and automatic assignment remain unimplemented.
+
+
+### Reconciliation reporting
+
+Authenticated organization members can read:
+
+| GET endpoint suffix | Purpose |
+| --- | --- |
+| `/reconciliation-runs` | Paginated run history |
+| `/reconciliation-runs/:runId` | Run details and original summary |
+| `/reconciliation-runs/:runId/matches` | Paginated matches and rule explanations |
+| `/reconciliation-unmatched-ledger` | Pending ledger transactions, optional accountId |
+| `/reconciliation-dashboard` | Current run, match and exception counts, pending net amounts by currency |
+
+All suffixes use the `/api/v1/organizations/:organizationId` prefix.
+Pagination accepts limit (1–100) and cursor (UUID), ordered by UUID rather than
+chronology. Monetary totals are signed decimal strings in minor units, never combined
+across currencies. Run summaries are historical snapshots, whereas dashboard counts
+are current. Dashboard queries currently use default database isolation; counts may
+reflect slightly different moments under concurrent writes. Date filters, chronological
+pagination, exports, aging buckets and database snapshot consistency are future work.
