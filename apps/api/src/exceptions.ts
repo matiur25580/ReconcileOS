@@ -1,0 +1,43 @@
+import {Router} from "express";
+import {z} from "zod";
+import {prisma} from "./db.js";
+import {withOrganizationContext} from "./tenant-context.js";
+import {requireAuthentication,requireOrganizationMembership,requireRoles} from "./auth.js";
+export const exceptionRouter=Router();
+const read=[requireAuthentication,requireOrganizationMembership];
+const decide=[...read,requireRoles("OWNER","ADMIN","FINANCE_MANAGER")];
+const id=z.string().uuid();
+const context=(res:{locals:Record<string,unknown>})=>res.locals.membership as {organizationId:string;userId:string};
+exceptionRouter.get("/:organizationId/reconciliation-exceptions",...read,async(req,res)=>{
+ const q=z.object({status:z.enum(["OPEN","IN_REVIEW","RESOLVED","WAIVED"]).optional(),cursor:id.optional(),limit:z.coerce.number().int().min(1).max(100).default(25)}).strict().safeParse(req.query);
+ if(!q.success){res.status(400).json({error:"Invalid filter"});return;}
+ const {organizationId}=context(res);
+ const rows=await withOrganizationContext(prisma,organizationId,tx=>tx.reconciliationException.findMany({where:{organizationId,...(q.data.status?{status:q.data.status}:{}),...(q.data.cursor?{id:{gt:q.data.cursor}}:{})},orderBy:{id:"asc"},take:q.data.limit+1,select:{id:true,status:true,reasonCode:true,description:true,createdAt:true}}));
+ const page=rows.slice(0,q.data.limit);res.json({exceptions:page,nextCursor:rows.length>q.data.limit?page.at(-1)?.id:null});
+});
+exceptionRouter.get("/:organizationId/reconciliation-exceptions/:exceptionId",...read,async(req,res)=>{
+ const parsed=id.safeParse(req.params.exceptionId);if(!parsed.success){res.status(400).json({error:"Invalid exception ID"});return;}
+ const {organizationId}=context(res);
+ const item=await withOrganizationContext(prisma,organizationId,tx=>tx.reconciliationException.findFirst({where:{id:parsed.data,organizationId},include:{approvals:{orderBy:{createdAt:"asc"},select:{id:true,actorId:true,status:true,comment:true,decidedAt:true}}}}));
+ if(!item){res.status(404).json({error:"Exception not found"});return;}res.json({exception:item});
+});
+exceptionRouter.post("/:organizationId/reconciliation-exceptions/:exceptionId/decision",...decide,async(req,res)=>{
+ const parsed=id.safeParse(req.params.exceptionId);
+ const body=z.object({decision:z.enum(["APPROVE","REJECT"]),comment:z.string().trim().min(10).max(1000)}).strict().safeParse(req.body);
+ if(!parsed.success||!body.success){res.status(400).json({error:"Invalid decision"});return;}
+ const {organizationId,userId}=context(res);
+ const result=await withOrganizationContext(prisma,organizationId,async tx=>{
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))::text`;
+  const item=await tx.reconciliationException.findFirst({where:{id:parsed.data,organizationId}});
+  if(!item)return {status:404 as const,error:"Exception not found"};
+  if(item.status!=="OPEN"&&item.status!=="IN_REVIEW")return {status:409 as const,error:"Exception is already closed"};
+  if(item.createdById===userId)return {status:403 as const,error:"A different user must review this exception"};
+  const approve=body.data.decision==="APPROVE";
+  const approval=await tx.approval.create({data:{organizationId,exceptionId:item.id,actorId:userId,status:approve?"APPROVED":"REJECTED",comment:body.data.comment,decidedAt:new Date()}});
+  const updated=await tx.reconciliationException.updateMany({where:{id:item.id,organizationId,status:{in:["OPEN","IN_REVIEW"]}},data:{status:approve?"WAIVED":"IN_REVIEW",resolutionNote:body.data.comment,...(approve?{resolvedAt:new Date()}:{})}});
+  if(updated.count!==1)throw new Error("Exception state changed during decision");
+  await tx.auditEvent.create({data:{organizationId,actorId:userId,action:approve?"reconciliation_exception.waived":"reconciliation_exception.rejected",entityType:"ReconciliationException",entityId:item.id,metadata:{approvalId:approval.id,comment:body.data.comment}}});
+  return {status:200 as const,approvalId:approval.id,exceptionStatus:approve?"WAIVED":"IN_REVIEW"};
+ });
+ res.status(result.status).json(result);
+});
