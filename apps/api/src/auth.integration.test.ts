@@ -125,6 +125,13 @@ describe.skipIf(!databaseUrl)("authentication, organization membership and RBAC"
     });
     expect(invalidLogin.status).toBe(401);
 
+    const unknownUserLogin = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: `missing-${Date.now()}@example.test`, password: testPassword }),
+    });
+    expect(unknownUserLogin.status).toBe(401);
+
     const login = await fetch(`${baseUrl}/api/v1/auth/login`, {
       method: "POST",
       headers: { "content-type": "application/json" },
