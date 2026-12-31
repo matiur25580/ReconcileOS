@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Router } from "express";
+import { Prisma } from "./generated/prisma/client.js";
 import { z } from "zod";
 import { prisma } from "./db.js";
 import { db as prisma8 } from "./prisma/db.js";
@@ -72,12 +73,28 @@ bankRouter.post("/:organizationId/bank-accounts",...write,async(req,res)=>{
   const input=accountInput.safeParse(req.body);if(!input.success){res.status(400).json({error:"Invalid bank account"});return;}
   const {organizationId,userId}=membership(res);
   try{
-    const account=await withOrganizationContext(prisma,organizationId,async tx=>{
+    const account=await prisma8.transaction(async tx=>{
+      await tx.query(
+        prisma8.raw.sql`SELECT set_config('app.current_organization_id', ${organizationId}, true)`
+          .returnsRow({set_config:"pg/text@1"}).build(),
+      );
       const {accountMask,...accountData}=input.data;
-      const a=await tx.bankAccount.create({data:{organizationId,...accountData,...(accountMask!==undefined?{accountMask}:{})},select:accountSelect});
-      await tx.auditEvent.create({data:{organizationId,actorId:userId,action:"bank_account.created",entityType:"BankAccount",entityId:a.id,metadata:{currency:a.currency}}});return a;
-    });res.status(201).json({account});
-  }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==="P2002"){res.status(409).json({error:"Bank account name already exists"});return;}throw e;}
+      const created=await tx.orm.public.BankAccount
+        .select("id","name","bankName","accountMask","currency","isActive","createdAt")
+        .create({organizationId,...accountData,...(accountMask!==undefined?{accountMask}:{})});
+      await tx.orm.public.AuditEvent.create({
+        organizationId,actorId:userId,action:"bank_account.created",
+        entityType:"BankAccount",entityId:created.id,metadata:{currency:created.currency},
+      });
+      return created;
+    });
+    res.status(201).json({account});
+  }catch(e){
+    if(e instanceof Error&&"sqlState" in e&&e.sqlState==="23505"){
+      res.status(409).json({error:"Bank account name already exists"});return;
+    }
+    throw e;
+  }
 });
 bankRouter.post("/:organizationId/bank-accounts/:bankAccountId/statement-imports",...write,async(req,res)=>{
   const id=uuid.safeParse(req.params.bankAccountId),input=importInput.safeParse(req.body);
