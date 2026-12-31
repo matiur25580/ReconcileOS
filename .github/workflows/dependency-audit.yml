@@ -1,6 +1,8 @@
 name: Dependency Security Audit
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
   schedule:
     - cron: "30 2 * * 1"
