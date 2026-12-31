@@ -27,7 +27,10 @@ const read = [requireAuthentication, requireOrganizationMembership];
 const write = [...read, requireRoles("OWNER","ADMIN","FINANCE_MANAGER","ACCOUNTANT")];
 export const ledgerRouter = Router();
 function membership(response: {locals: Record<string,unknown>}) { return response.locals.membership as Membership; }
-function conflict(error: unknown) { return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002"; }
+function conflict(error: unknown) {
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return true;
+  return typeof error === "object" && error !== null && "code" in error && error.code === "23505";
+}
 function transactionView<T extends {amountMinor:bigint; transactionDate:Date|string}>(t:T) {
   const transactionDate = t.transactionDate instanceof Date
     ? t.transactionDate.toISOString().slice(0,10)
@@ -63,13 +66,30 @@ ledgerRouter.post("/:organizationId/ledger-accounts", ...write, async (req,res) 
   if (!input.success) { res.status(400).json({error:"Invalid ledger account",issues:input.error.issues}); return; }
   const {organizationId,userId} = membership(res);
   try {
-    const account = await withOrganizationContext(prisma, organizationId, async tx => {
-      const a = await tx.ledgerAccount.create({data:{organizationId,...input.data},select:accountSelect});
-      await tx.auditEvent.create({data:{organizationId,actorId:userId,action:"ledger_account.created",entityType:"LedgerAccount",entityId:a.id,metadata:{code:a.code,currency:a.currency}}});
-      return a;
+    const account = await prisma8.transaction(async tx => {
+      await tx.query(
+        prisma8.raw.sql`SELECT set_config('app.current_organization_id', ${organizationId}, true)`
+          .returnsRow({ set_config: "pg/text@1" })
+          .build(),
+      );
+      const created = await tx.orm.public.LedgerAccount
+        .select("id", "code", "name", "currency", "isActive", "createdAt")
+        .create({organizationId,...input.data});
+      await tx.orm.public.AuditEvent.create({
+        organizationId,
+        actorId: userId,
+        action: "ledger_account.created",
+        entityType: "LedgerAccount",
+        entityId: created.id,
+        metadata: {code:created.code,currency:created.currency},
+      });
+      return created;
     });
     res.status(201).json({account});
-  } catch(error) { if(conflict(error)){res.status(409).json({error:"Ledger account code already exists"});return;} throw error; }
+  } catch(error) {
+    if(conflict(error)){res.status(409).json({error:"Ledger account code already exists"});return;}
+    throw error;
+  }
 });
 ledgerRouter.get("/:organizationId/ledger-transactions", ...read, async (req,res) => {
   const q = listInput.extend({accountId:uuid.optional()}).safeParse(req.query);
