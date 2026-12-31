@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "./db.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withOrganizationContext } from "./tenant-context.js";
 
 const databaseUrl = process.env.DATABASE_URL;
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 const runId = `integration-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 describe.skipIf(!databaseUrl)("PostgreSQL persistence and RLS integration", () => {
