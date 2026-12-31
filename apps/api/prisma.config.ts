@@ -12,7 +12,7 @@ export default definePrismaConfig({
     contract: prisma7Schema("prisma/schema.prisma", {
       requiredCapabilities: [...postgres16, ...postgresDriver],
     }),
-    output: "generated/prisma8",
+    output: "src/generated/prisma8",
     db: {
       connection: process.env["DATABASE_URL"],
     },
