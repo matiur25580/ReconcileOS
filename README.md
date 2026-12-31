@@ -54,3 +54,25 @@ Sessions store only hashes of random tokens. Cookies are HttpOnly and SameSite=L
 ## Status
 
 Early development. Authentication, membership verification, role middleware, PostgreSQL RLS, and CI integration tests are implemented. Statement import, reconciliation workflows, production hardening, and deployment are not complete. Do not process real financial data.
+
+
+### Reconciliation matching (rule version 1)
+
+`POST /api/v1/organizations/:organizationId/reconciliation-runs` accepts
+`{"importId":"<uuid>","ledgerAccountId":"<uuid>"}`. The import must be completed,
+the ledger account active, and currencies identical. Each import can be processed once.
+Unique one-to-one candidates matching exact signed minor amount, currency, date and
+non-conflicting references are confirmed automatically. Multiple candidates become
+AMBIGUOUS_MATCH exceptions; missing statement candidates become UNMATCHED_STATEMENT
+exceptions. Pending unmatched ledger records remain pending for future imports.
+The synchronous limit is 500 statement lines and 500 pending ledger records per scope.
+
+`POST /api/v1/organizations/:organizationId/reconciliation-matches/manual` accepts
+`{"statementLineId":"<uuid>","ledgerTransactionId":"<uuid>","reason":"Reviewed supporting documents"}`.
+Manual matches require same currency, a pending ledger record and an unclaimed statement
+line. They may override amount/date differences and record the reason in audit history.
+Reconciliation writers serialize per organization using a transaction-scoped advisory
+lock. Only use synthetic financial data in development. Background processing, run-result
+listing, exception approval workflow and database-enforced one-to-one constraints remain
+future work; direct database writes outside the reconciliation service are not protected
+by the service-level conflict check.
