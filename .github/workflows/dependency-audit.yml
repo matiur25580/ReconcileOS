@@ -1,0 +1,67 @@
+name: Dependency Security Audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 2 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Audit npm dependency tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Generate npm audit report
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > npm-audit-report.json
+          audit_exit=$?
+          set -e
+          node --input-type=commonjs -e '
+            const fs = require("node:fs");
+            const report = JSON.parse(fs.readFileSync("npm-audit-report.json", "utf8"));
+            const counts = report.metadata?.vulnerabilities ?? {};
+            const total = counts.total ?? 0;
+            const summary = [
+              "## npm dependency audit",
+              "",
+              "| Severity | Findings |",
+              "|---|---:|",
+              ...["critical", "high", "moderate", "low", "info"].map(key => `| ${key} | ${counts[key] ?? 0} |`),
+              "",
+              total === 0 ? "No known vulnerabilities were reported by npm audit." : `npm audit reported ${total} finding(s). Review the attached JSON report and remediate before production use.`
+            ].join("\\n");
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + "\\n");
+            console.log(summary);
+          '
+          if [ "$audit_exit" -ne 0 ]; then
+            echo "::warning::npm audit reported findings or could not complete; inspect the uploaded report."
+          fi
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-report
+          path: npm-audit-report.json
+          if-no-files-found: warn
+          retention-days: 14
