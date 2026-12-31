@@ -1,11 +1,11 @@
 import { createServer, type Server } from "node:http";
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "./db.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { withOrganizationContext } from "./tenant-context.js";
 
 const databaseUrl = process.env.DATABASE_URL;
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 describe.skipIf(!databaseUrl)("authentication, organization membership and RBAC", () => {
   let server: Server;
