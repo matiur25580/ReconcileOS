@@ -165,3 +165,8 @@ npm test
 ```
 
 The Prisma PostgreSQL driver adapter uses a bounded connection pool with an explicit connection timeout. Run migrations with a dedicated migration-owner database role; the runtime application role should remain non-owner and must not have `BYPASSRLS`. The generated client is not committed and is recreated by the generation command and CI.
+
+
+### Prisma 8 route migration status
+
+Prisma ORM 8 runs beside Prisma ORM 7 during the incremental migration. The authenticated `GET /api/v1/auth/me` profile read now uses the Prisma 8 typed ORM client. Other API routes and the existing Prisma 7 migration workflow remain unchanged until each route has been migrated and verified. The profile integration test asserts the exact response fields so internal user properties are not exposed.
