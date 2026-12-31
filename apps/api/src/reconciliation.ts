@@ -18,6 +18,8 @@ reconciliationRouter.post("/:organizationId/reconciliation-runs",requireAuthenti
   const prior=await tx.reconciliationRun.findFirst({where:{organizationId,summary:{path:["importId"],equals:importId}}});
   if(prior)return {status:409 as const,error:"Import already reconciled",runId:prior.id};
   const lines=await tx.statementLine.findMany({where:{organizationId,importId},orderBy:{id:"asc"},take:501});
+  const already=await tx.reconciliationMatch.findFirst({where:{organizationId,status:"CONFIRMED",statementLine:{importId}}});
+  if(already)return {status:409 as const,error:"Import contains previously matched lines; automatic replay is not allowed"};
   const ledger=await tx.ledgerTransaction.findMany({where:{organizationId,ledgerAccountId,status:"PENDING",currency:account.currency},orderBy:{id:"asc"},take:501});
   if(lines.length>500||ledger.length>500)return {status:422 as const,error:"Scope exceeds synchronous matching limit of 500 records"};
   const decisions=matchTransactions(ledger,lines);
