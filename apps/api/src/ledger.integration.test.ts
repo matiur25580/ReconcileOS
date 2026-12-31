@@ -81,7 +81,7 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     expect(matchBody.matches).toHaveLength(1);expect(matchBody.matches[0]?.status).toBe("CONFIRMED");
     const confirmed=await withOrganizationContext(prisma,org,tx=>tx.reconciliationMatch.findFirst({where:{runId:run,status:"CONFIRMED"}}));
     expect(confirmed).not.toBeNull();
-    await expect(withOrganizationContext(prisma,org,tx=>tx.reconciliationMatch.create({data:{organizationId:org,runId:run,ledgerTransactionId:confirmed!.ledgerTransactionId,statementLineId:confirmed!.statementLineId,status:"CONFIRMED"}}))).rejects.toMatchObject({code:"P2002"});
+    await expect(withOrganizationContext(prisma,org,tx=>tx.reconciliationMatch.create({data:{organizationId:org,runId:run,ledgerTransactionId:confirmed!.ledgerTransactionId,statementLineId:confirmed!.statementLineId,status:"CONFIRMED",explanation:"Duplicate confirmed match must be rejected"}}))).rejects.toMatchObject({code:"P2002"});
     expect((await call("reconciliation-dashboard",undefined,"GET")).status).toBe(200);
     const raceLedger=await call("ledger-transactions",{ledgerAccountId:account,description:"Concurrent manual settlement",amountMinor:"2500",currency:"USD",transactionDate:"2026-12-30",sourceKey:"manual-race"});
     expect(raceLedger.status).toBe(201);
