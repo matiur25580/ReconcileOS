@@ -15,20 +15,23 @@
     "db:check": "tsx src/db-check.ts"
   },
   "dependencies": {
-    "@prisma/client": "^6.19.0",
+    "@prisma/client": "^7.10.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "zod": "^4.6.7",
-    "express-rate-limit": "^7.5.0"
+    "express-rate-limit": "^7.5.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "pg": "^8.22.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.1",
     "@types/node": "^22.14.0",
-    "prisma": "^6.19.0",
+    "prisma": "^7.10.1",
     "tsx": "^4.19.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@types/pg": "^8.20.0"
   }
 }
