@@ -141,6 +141,44 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const concurrent=await Promise.all([call("reconciliation-matches/manual",manualBody),call("reconciliation-matches/manual",manualBody)]);
     expect(concurrent.map(x=>x.status).sort()).toEqual([201,409]);
 
+    for (const [sourceKey, amountMinor] of [["pagination-a", "3100"], ["pagination-b", "3200"]] as const) {
+      const created = await call("ledger-transactions", {
+        ledgerAccountId: account,
+        description: "Pagination verification",
+        amountMinor,
+        currency: "USD",
+        transactionDate: "2026-12-31",
+        sourceKey,
+      });
+      expect(created.status).toBe(201);
+    }
+    const transactionPageOne = await call("ledger-transactions?limit=1&accountId=" + account, undefined, "GET");
+    expect(transactionPageOne.status).toBe(200);
+    const transactionPageOneBody = await transactionPageOne.json() as {
+      transactions: Array<{ id: string; amountMinor: string }>;
+      nextCursor: string | null;
+    };
+    expect(transactionPageOneBody.transactions).toHaveLength(1);
+    expect(transactionPageOneBody.nextCursor).toBe(transactionPageOneBody.transactions[0]?.id);
+    expect(typeof transactionPageOneBody.transactions[0]?.amountMinor).toBe("string");
+    const transactionPageTwo = await call(
+      "ledger-transactions?limit=1&accountId=" + account + "&cursor=" + transactionPageOneBody.nextCursor,
+      undefined,
+      "GET",
+    );
+    expect(transactionPageTwo.status).toBe(200);
+    const transactionPageTwoBody = await transactionPageTwo.json() as {
+      transactions: Array<{ id: string; amountMinor: string }>;
+      nextCursor: string | null;
+    };
+    expect(transactionPageTwoBody.transactions).toHaveLength(1);
+    expect(transactionPageTwoBody.transactions[0]?.id).not.toBe(transactionPageOneBody.transactions[0]?.id);
+    expect((await call("ledger-transactions?accountId=" + crypto.randomUUID(), undefined, "GET")).json()).resolves.toMatchObject({
+      transactions: [],
+      nextCursor: null,
+    });
+    expect((await fetch(base + "/organizations/" + other + "/ledger-transactions", { headers: { cookie } })).status).toBe(403);
+
     await withOrganizationContext(prisma,org,tx=>tx.membership.update({where:{organizationId_userId:{organizationId:org,userId:user}},data:{role:"AUDITOR"}}));
     expect((await call("ledger-accounts",undefined,"GET")).status).toBe(200);
     expect((await call("bank-accounts",undefined,"GET")).status).toBe(200);
