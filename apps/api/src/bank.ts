@@ -86,3 +86,16 @@ bankRouter.get("/:organizationId/statement-imports",...access,async(_req,res)=>{
   const imports=await withOrganizationContext(prisma,organizationId,tx=>tx.statementImport.findMany({where:{organizationId},select:importSelect,orderBy:{id:"asc"},take:100}));
   res.json({imports});
 });
+
+bankRouter.get("/:organizationId/statement-imports/:importId/lines",...access,async(req,res)=>{
+  const id=uuid.safeParse(req.params.importId);
+  if(!id.success){res.status(400).json({error:"Invalid statement import ID"});return;}
+  const {organizationId}=membership(res);
+  const result=await withOrganizationContext(prisma,organizationId,async tx=>{
+    const statement=await tx.statementImport.findFirst({where:{id:id.data,organizationId},select:{id:true}});
+    if(!statement)return null;
+    return tx.statementLine.findMany({where:{organizationId,importId:id.data},orderBy:{lineNumber:"asc"},take:2000,select:{id:true,lineNumber:true,transactionDate:true,description:true,amountMinor:true,currency:true,externalReference:true}});
+  });
+  if(!result){res.status(404).json({error:"Statement import not found"});return;}
+  res.json({lines:result.map(line=>({...line,transactionDate:line.transactionDate.toISOString().slice(0,10),amountMinor:line.amountMinor.toString()}))});
+});
