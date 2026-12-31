@@ -8,11 +8,12 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "db:generate": "prisma generate",
-    "db:migrate:dev": "prisma migrate dev",
-    "db:migrate:deploy": "prisma migrate deploy",
-    "db:studio": "prisma studio",
-    "db:check": "tsx src/db-check.ts"
+    "db:generate": "prisma7 generate",
+    "db:migrate:dev": "prisma7 migrate dev",
+    "db:migrate:deploy": "prisma7 migrate deploy",
+    "db:studio": "prisma7 studio",
+    "db:check": "tsx src/db-check.ts",
+    "db:contract:emit": "prisma contract emit"
   },
   "dependencies": {
     "@prisma/client": "^7.10.1",
@@ -23,15 +24,22 @@
     "zod": "^4.6.7",
     "express-rate-limit": "^7.5.0",
     "@prisma/adapter-pg": "^7.10.1",
-    "pg": "^8.22.0"
+    "pg": "^8.22.0",
+    "@prisma/orm-postgres": "^8.0.1",
+    "@prisma/orm-framework": "^8.0.1",
+    "@prisma/orm-family-sql": "^8.0.1",
+    "@prisma/orm-target-postgres": "^8.0.1",
+    "@prisma/orm-toolchain": "^8.0.1",
+    "temporal-polyfill": "^1.0.8"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.1",
     "@types/node": "^22.14.0",
-    "prisma": "^7.10.1",
     "tsx": "^4.19.3",
     "vitest": "^5.1.2",
-    "@types/pg": "^8.20.0"
+    "@types/pg": "^8.20.0",
+    "@prisma/prisma7": "^7.10.1",
+    "prisma": "^8.0.1"
   }
 }
