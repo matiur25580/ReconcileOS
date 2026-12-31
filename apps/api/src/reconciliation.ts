@@ -11,7 +11,7 @@ reconciliationRouter.post("/:organizationId/reconciliation-runs",requireAuthenti
  const {organizationId,userId}=res.locals.membership as {organizationId:string;userId:string};
  const {importId,ledgerAccountId}=input.data;
  const result=await withOrganizationContext(prisma,organizationId,async tx=>{
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))`;
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))::text`;
   const statement=await tx.statementImport.findFirst({where:{id:importId,organizationId,status:"COMPLETED"},select:{id:true,bankAccount:{select:{currency:true}}}});
   const account=await tx.ledgerAccount.findFirst({where:{id:ledgerAccountId,organizationId,isActive:true},select:{id:true,currency:true}});
   if(!statement||!account||statement.bankAccount.currency!==account.currency)return {status:422 as const,error:"Completed import and active same-currency ledger account required"};
@@ -46,7 +46,7 @@ reconciliationRouter.post("/:organizationId/reconciliation-matches/manual",requi
  const {organizationId,userId}=res.locals.membership as {organizationId:string;userId:string};
  const {statementLineId,ledgerTransactionId,reason}=input.data;
  const result=await withOrganizationContext(prisma,organizationId,async tx=>{
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))`;
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))::text`;
   const line=await tx.statementLine.findFirst({where:{id:statementLineId,organizationId}});
   const ledger=await tx.ledgerTransaction.findFirst({where:{id:ledgerTransactionId,organizationId,status:"PENDING"}});
   if(!line||!ledger||line.currency!==ledger.currency)return {status:422 as const,error:"Eligible same-currency records required"};
