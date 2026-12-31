@@ -1,10 +1,10 @@
 import { createServer, type Server } from "node:http";
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "./db.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { withOrganizationContext } from "./tenant-context.js";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
   let server:Server, base:string, org:string, other:string, user:string, otherUser:string, cookie:string, account:string;
   beforeAll(async () => {
