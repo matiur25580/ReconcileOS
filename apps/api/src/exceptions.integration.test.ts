@@ -29,6 +29,8 @@ describe.skipIf(!process.env.DATABASE_URL)("exception approval API",()=>{
    expect((await call(reviewer.cookie,"APPROVE")).status).toBe(409);
    const stored=await withOrganizationContext(db,org,tx=>tx.reconciliationException.findUnique({where:{id:item.id},include:{approvals:true}}));
    expect(stored?.status).toBe("WAIVED");expect(stored?.approvals).toHaveLength(2);
+   const detail=await fetch(base+"/organizations/"+org+"/reconciliation-exceptions/"+item.id,{headers:{cookie:reviewer.cookie}});
+   expect(detail.status).toBe(200);const detailBody=await detail.json() as {auditEvents:Array<{action:string}>};expect(detailBody.auditEvents.map(x=>x.action)).toEqual(["reconciliation_exception.rejected","reconciliation_exception.waived"]);
   }finally{
    for(const u of users)await withOrganizationContext(db,u.data.organization.id,tx=>tx.organization.deleteMany({where:{id:u.data.organization.id}}));
    for(const u of users)await db.user.deleteMany({where:{id:u.data.user.id}});
