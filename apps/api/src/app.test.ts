@@ -36,5 +36,7 @@ describe("health endpoint", () => {
     expect(response.status).toBe(200);
     expect(body).toMatchObject({ status: "ok", service: "reconcileos-api" });
     expect(typeof body.timestamp).toBe("string");
+    expect(response.headers.get("x-powered-by")).toBeNull();
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   });
 });
