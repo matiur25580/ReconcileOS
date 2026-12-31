@@ -24,7 +24,8 @@ ReconcileOS is an enterprise-oriented financial reconciliation platform for fina
 - React + TypeScript frontend.
 - Node.js + Express + TypeScript API.
 - Zod 4 runtime validation for API inputs.
-- PostgreSQL and Prisma ORM.
+- PostgreSQL with Prisma ORM 7.10.1, the generated ESM Prisma Client, and the `pg` driver adapter.
+- Prisma CLI configuration is isolated in `apps/api/prisma.config.ts`; existing SQL migrations and PostgreSQL RLS policies remain the source of database changes.
 - PostgreSQL Row-Level Security for tenant isolation.
 - Database-backed opaque sessions, scrypt password hashing, organization membership checks, and role-based access control.
 - Background processing for statement imports and matching (planned).
@@ -148,3 +149,19 @@ from reviewing their own exception. Approving waives the exception but deliberat
 not mark the underlying financial transaction as reconciled. Rejected decisions return
 the exception to IN_REVIEW. The queue currently displays the first API page; cursor-based
 load-more, actor display names, and browser E2E coverage remain planned improvements.
+
+
+## Database development setup
+
+Use Node.js 22.18 or newer and PostgreSQL 15 or newer. Set `DATABASE_URL` to a PostgreSQL connection string, then generate the typed client before typechecking or building:
+
+```sh
+npm install
+npm run db:generate --workspace @reconcileos/api
+npm run db:migrate:deploy --workspace @reconcileos/api
+npm run typecheck
+npm run build
+npm test
+```
+
+The Prisma PostgreSQL driver adapter uses a bounded connection pool with an explicit connection timeout. Run migrations with a dedicated migration-owner database role; the runtime application role should remain non-owner and must not have `BYPASSRLS`. The generated client is not committed and is recreated by the generation command and CI.
