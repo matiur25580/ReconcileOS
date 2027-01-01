@@ -8,9 +8,9 @@ This roadmap records verified repository capabilities, not aspirations. A checkb
 - [x] Monorepo workspace skeleton
 - [x] System architecture and architecture decisions
 - [x] Scaffold, workspace typecheck and build are exercised by GitHub Actions
-- [ ] Add and verify containerized local development
+- [x] Containerized local development stack (Dockerfiles and Compose; CI image-build verification)
 
-**Status:** Core foundation implemented; containerized setup remains open.
+**Status:** Core foundation and reproducible containerized local development are implemented. Production container hardening remains separate.
 
 ## Milestone 2 — Backend and database
 - [x] PostgreSQL schema, committed migrations, constraints and migration-history check
@@ -56,11 +56,12 @@ This roadmap records verified repository capabilities, not aspirations. A checkb
 - [ ] Apply and verify tenant context across every route during complete Prisma 8 migration
 - [ ] Structured, redacted application logging and operational metrics
 - [ ] Secure object-storage upload pipeline (current CSV endpoint accepts bounded text payloads only)
-- [ ] Dockerfiles and reproducible local compose stack
+- [x] Dockerfiles and reproducible local Compose stack
+- [x] CI validation of Compose configuration and API/web development image builds
 - [ ] Production migration rehearsal and least-privilege runtime role verification outside CI
 - [ ] Browser E2E and load/security test evidence
 
-**Status:** CI-backed unit/integration coverage and foundational security controls exist; production operations and hardening are not complete.
+**Status:** Local container workflow is implemented; production operations and hardening are not complete.
 
 ## Milestone 5 — Release and portfolio readiness
 - [x] Product scope, architecture and database design documentation
