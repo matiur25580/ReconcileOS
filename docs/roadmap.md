@@ -57,7 +57,7 @@ This roadmap records verified repository capabilities, not aspirations. A checkb
 - [ ] Structured, redacted application logging and operational metrics
 - [ ] Secure object-storage upload pipeline (current CSV endpoint accepts bounded text payloads only)
 - [x] Dockerfiles and reproducible local Compose stack
-- [ ] CI validation of Compose configuration and API/web development image builds
+- [x] CI validation of Compose configuration and API/web development image builds
 - [ ] Production migration rehearsal and least-privilege runtime role verification outside CI
 - [ ] Browser E2E and load/security test evidence
 
