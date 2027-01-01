@@ -163,6 +163,8 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const run=(await runResponse.json() as {runId:string}).runId;
     expect((await call("reconciliation-runs",{importId,ledgerAccountId:account})).status).toBe(409);
 
+    const concurrentRunLedgerResponse=await call("ledger-transactions",{ledgerAccountId:account,description:"Concurrent automatic reconciliation",amountMinor:"987654",currency:"USD",transactionDate:"2026-12-31",sourceKey:"automatic-concurrency-ledger"});
+    expect(concurrentRunLedgerResponse.status).toBe(201);
     const concurrentRunImportResponse=await call(path,{fileName:"automatic-concurrency.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\n2026-12-31,Concurrent automatic run,987654,USD,automatic-race"});
     expect(concurrentRunImportResponse.status).toBe(201);
     const concurrentRunImportId=(await concurrentRunImportResponse.json() as {statement:{id:string}}).statement.id;
