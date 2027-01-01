@@ -6,7 +6,7 @@ import { withOrganizationContext } from "./tenant-context.js";
 
 const prisma = createPrismaClient();
 describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
-  let server:Server, base:string, org:string, other:string, user:string, otherUser:string, cookie:string, account:string;
+  let server:Server, base:string, org:string, other:string, user:string, otherUser:string, cookie:string, otherCookie:string, account:string;
   beforeAll(async () => {
     await prisma.$connect(); server=createServer(createApp());
     await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
@@ -18,14 +18,15 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     }
     const a=await register("ledger-"+crypto.randomUUID()+"@example.test");
     const b=await register("ledger-"+crypto.randomUUID()+"@example.test");
-    org=a.body.organization.id; user=a.body.user.id; cookie=a.cookie; other=b.body.organization.id; otherUser=b.body.user.id;
+    org=a.body.organization.id; user=a.body.user.id; cookie=a.cookie; other=b.body.organization.id; otherUser=b.body.user.id; otherCookie=b.cookie;
+    await prisma.membership.create({data:{organizationId:org,userId:otherUser,role:"FINANCE_MANAGER"}});
   });
   afterAll(async () => {
     for(const id of [org,other]) if(id) await withOrganizationContext(prisma,id,tx=>tx.organization.deleteMany({where:{id}}));
     for(const id of [user,otherUser]) if(id) await prisma.user.deleteMany({where:{id}});
     await new Promise<void>((r,j)=>server.close(e=>e?j(e):r())); await prisma.$disconnect();
   });
-  function call(path:string,body?:unknown, method="POST") { return fetch(base+"/organizations/"+org+"/"+path,{method,headers:{cookie,...(body ? {"content-type":"application/json"}:{})},...(body ? {body:JSON.stringify(body)}:{})}); }
+  function call(path:string,body?:unknown, method="POST", sessionCookie=cookie) { return fetch(base+"/organizations/"+org+"/"+path,{method,headers:{cookie:sessionCookie,...(body ? {"content-type":"application/json"}:{})},...(body ? {body:JSON.stringify(body)}:{})}); }
   it("creates accounts, rejects duplicates and records audit atomically", async () => {
     const a=await call("ledger-accounts",{code:"CASH",name:"Cash",currency:"USD"});
     expect(a.status).toBe(201); account=(await a.json() as {account:{id:string}}).account.id;
@@ -240,7 +241,16 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     expect(exceptionSecondPageBody.exceptions[0]?.id).not.toBe(exceptionFirstPageBody.exceptions[0]?.id);
     expect(exceptionSecondPageBody.nextCursor).toBeNull();
     expect((await call("reconciliation-exceptions?cursor=invalid",undefined,"GET")).status).toBe(400);
-    expect((await call("reconciliation-exceptions/"+exceptionFirstPageBody.exceptions[0]!.id+"/decision",{decision:"APPROVE",comment:"Review must be performed by a separate authorized user"})).status).toBe(403);
+    const selfDecision=await call("reconciliation-exceptions/"+exceptionFirstPageBody.exceptions[0]!.id+"/decision",{decision:"APPROVE",comment:"Review must be performed by a separate authorized user"});
+    expect(selfDecision.status).toBe(403);
+    const reviewerDecision=await call("reconciliation-exceptions/"+exceptionFirstPageBody.exceptions[0]!.id+"/decision",{decision:"REJECT",comment:"Supporting documentation does not justify this exception"}, "POST", otherCookie);
+    expect(reviewerDecision.status).toBe(200);
+    expect(await reviewerDecision.json()).toMatchObject({exceptionStatus:"IN_REVIEW"});
+    const reviewedException=await call("reconciliation-exceptions/"+exceptionFirstPageBody.exceptions[0]!.id,undefined,"GET");
+    expect(reviewedException.status).toBe(200);
+    expect(await reviewedException.json()).toMatchObject({exception:{status:"IN_REVIEW",approvals:[{status:"REJECTED",actorId:otherUser}]}});
+    const rejectionAudit=await withOrganizationContext(prisma,org,tx=>tx.auditEvent.findMany({where:{entityType:"ReconciliationException",entityId:exceptionFirstPageBody.exceptions[0]!.id,action:"reconciliation_exception.rejected"}}));
+    expect(rejectionAudit).toHaveLength(1);
 
     for (const [sourceKey, amountMinor] of [["pagination-a", "3100"], ["pagination-b", "3200"]] as const) {
       const created = await call("ledger-transactions", {
