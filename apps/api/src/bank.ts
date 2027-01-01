@@ -137,11 +137,24 @@ bankRouter.get("/:organizationId/statement-imports/:importId/lines",...access,as
   const id=uuid.safeParse(req.params.importId);
   if(!id.success){res.status(400).json({error:"Invalid statement import ID"});return;}
   const {organizationId}=membership(res);
-  const result=await withOrganizationContext(prisma,organizationId,async tx=>{
-    const statement=await tx.statementImport.findFirst({where:{id:id.data,organizationId},select:{id:true}});
-    if(!statement)return null;
-    return tx.statementLine.findMany({where:{organizationId,importId:id.data},orderBy:{lineNumber:"asc"},take:2000,select:{id:true,lineNumber:true,transactionDate:true,description:true,amountMinor:true,currency:true,externalReference:true}});
+  const result=await prisma8.transaction(async tx=>{
+    await tx.query(
+      prisma8.raw.sql`SELECT set_config('app.current_organization_id', ${organizationId}, true)`
+        .returnsRow({set_config:"pg/text@1"}).build(),
+    );
+    const statement=await tx.orm.public.StatementImport
+      .where({id:id.data,organizationId})
+      .select("id")
+      .limit(1)
+      .all();
+    if(statement.length===0)return null;
+    return tx.orm.public.StatementLine
+      .where({organizationId,importId:id.data})
+      .select("id","lineNumber","transactionDate","description","amountMinor","currency","externalReference")
+      .orderBy(line=>line.lineNumber.asc())
+      .limit(2000)
+      .all();
   });
   if(!result){res.status(404).json({error:"Statement import not found"});return;}
-  res.json({lines:result.map(line=>({...line,transactionDate:line.transactionDate.toISOString().slice(0,10),amountMinor:line.amountMinor.toString()}))});
+  res.json({lines:result.map(line=>({...line,transactionDate:String(line.transactionDate),amountMinor:line.amountMinor.toString()}))});
 });
