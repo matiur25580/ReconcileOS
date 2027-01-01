@@ -185,7 +185,7 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const guardedLedgerResponse=await call("ledger-transactions",{ledgerAccountId:account,description:"Pending import guard",amountMinor:"4100",currency:"USD",transactionDate:"2026-12-31",sourceKey:"manual-import-guard"});
     expect(guardedLedgerResponse.status).toBe(201);
     const guardedLedgerId=(await guardedLedgerResponse.json() as {transaction:{id:string}}).transaction.id;
-    const guardedImportResponse=await call(path,{fileName:"manual-import-guard.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\\n2026-12-31,Pending import guard,4100,USD,guard-ref"});
+    const guardedImportResponse=await call(path,{fileName:"manual-import-guard.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\n2026-12-31,Pending import guard,4100,USD,guard-ref"});
     expect(guardedImportResponse.status).toBe(201);
     const guardedImportId=(await guardedImportResponse.json() as {statement:{id:string}}).statement.id;
     const guardedLine=await withOrganizationContext(prisma,org,tx=>tx.statementLine.findFirstOrThrow({where:{importId:guardedImportId}}));
