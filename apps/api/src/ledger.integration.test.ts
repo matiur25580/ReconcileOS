@@ -145,7 +145,7 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const importPageTwoBody = await importPageTwo.json() as { imports: Array<{ id: string }>; nextCursor: string | null };
     expect(importPageTwoBody.imports).toHaveLength(1);
     expect(importPageTwoBody.imports[0]?.id).not.toBe(importPageOneBody.imports[0]?.id);
-    expect(importPageTwoBody.nextCursor).toBeNull();
+    expect(importPageTwoBody.nextCursor).toBeTypeOf("string");
     expect(new Set([importPageOneBody.imports[0]?.id, importPageTwoBody.imports[0]?.id]).size).toBe(2);
     expect((await call("statement-imports?limit=101", undefined, "GET")).status).toBe(400);
     expect((await call("statement-imports?cursor=invalid", undefined, "GET")).status).toBe(400);
