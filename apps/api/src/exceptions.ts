@@ -70,7 +70,7 @@ exceptionRouter.post("/:organizationId/reconciliation-exceptions/:exceptionId/de
   const updated=await tx.query(prisma8.raw.sql`UPDATE reconciliation_exceptions
    SET status=${approve?"WAIVED":"IN_REVIEW"}::"ExceptionStatus",
        resolution_note=${body.data.comment},
-       resolved_at=CASE WHEN ${approve} THEN ${now} ELSE NULL END
+       resolved_at=CASE WHEN ${approve} THEN ${now.toISOString()}::timestamptz ELSE NULL END
    WHERE id=${item.id} AND organization_id=${organizationId}
      AND status IN ('OPEN'::"ExceptionStatus",'IN_REVIEW'::"ExceptionStatus")
    RETURNING id::text AS id`.returnsRow({id:"pg/text@1"}).build());
