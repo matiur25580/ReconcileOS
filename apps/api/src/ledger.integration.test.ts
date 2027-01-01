@@ -19,7 +19,7 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const a=await register("ledger-"+crypto.randomUUID()+"@example.test");
     const b=await register("ledger-"+crypto.randomUUID()+"@example.test");
     org=a.body.organization.id; user=a.body.user.id; cookie=a.cookie; other=b.body.organization.id; otherUser=b.body.user.id; otherCookie=b.cookie;
-    await prisma.membership.create({data:{organizationId:org,userId:otherUser,role:"FINANCE_MANAGER"}});
+    await withOrganizationContext(prisma,org,tx=>tx.membership.create({data:{organizationId:org,userId:otherUser,role:"FINANCE_MANAGER"}}));
   });
   afterAll(async () => {
     for(const id of [org,other]) if(id) await withOrganizationContext(prisma,id,tx=>tx.organization.deleteMany({where:{id}}));
