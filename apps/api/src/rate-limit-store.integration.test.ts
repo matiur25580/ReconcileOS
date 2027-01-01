@@ -22,8 +22,11 @@ describe.skipIf(!databaseUrl)("PostgreSQL shared rate-limit store", () => {
       expect(first.totalHits).toBe(1);
       expect(second.totalHits).toBe(2);
       expect(third.totalHits).toBe(3);
-      expect(first.resetTime.getTime()).toBe(second.resetTime.getTime());
-      expect(second.resetTime.getTime()).toBe(third.resetTime.getTime());
+      expect(first.resetTime).toBeInstanceOf(Date);
+      expect(second.resetTime).toBeInstanceOf(Date);
+      expect(third.resetTime).toBeInstanceOf(Date);
+      expect(first.resetTime?.getTime()).toBe(second.resetTime?.getTime());
+      expect(second.resetTime?.getTime()).toBe(third.resetTime?.getTime());
     } finally {
       await firstInstance.resetKey(key);
     }
