@@ -51,7 +51,7 @@ CSV JSON payload: `{"fileName":"statement.csv","csv":"transactionDate,descriptio
 
 ## Security notes
 
-Sessions store only hashes of random tokens. Cookies are HttpOnly and SameSite=Lax, with Secure enabled in production. Authentication endpoints are rate-limited; the current rate-limit store is process-local and must be replaced with a shared store for multi-instance production. Use a non-superuser application DB role without BYPASSRLS. Email verification, password reset, MFA, and production deployment are not implemented.
+Sessions store only hashes of random tokens. Cookies are HttpOnly and SameSite=Lax, with Secure enabled in production. Authentication endpoints use an atomic PostgreSQL-backed rate-limit store shared by API instances using the same database. The store requires the committed rate-limit migration and the runtime database role needs SELECT, INSERT, UPDATE and DELETE on its dedicated counter table. Use a non-superuser application DB role without BYPASSRLS. Email verification, password reset, MFA, and production deployment are not implemented.
 
 ## Current delivery status
 
