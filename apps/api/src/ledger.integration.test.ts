@@ -112,6 +112,8 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     expect((await call(path,{fileName:"renamed.csv",csv})).status).toBe(409);
     const importAuditCount=()=>withOrganizationContext(prisma,org,tx=>tx.auditEvent.count({where:{entityType:"StatementImport",action:"statement_import.completed"}}));
     const beforeConcurrent=await importAuditCount();
+    const beforeImportRows=await withOrganizationContext(prisma,org,tx=>tx.statementImport.count());
+    const beforeStatementLines=await withOrganizationContext(prisma,org,tx=>tx.statementLine.count());
     const concurrentCsv="transactionDate,description,amountMinor,currency,externalReference\n2026-12-31,Concurrent duplicate,700,USD,concurrent";
     const concurrentImports=await Promise.all([
       call(path,{fileName:"concurrent-a.csv",csv:concurrentCsv}),
@@ -119,6 +121,8 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     ]);
     expect(concurrentImports.map(response=>response.status).sort()).toEqual([201,409]);
     expect(await importAuditCount()).toBe(beforeConcurrent+1);
+    expect(await withOrganizationContext(prisma,org,tx=>tx.statementImport.count())).toBe(beforeImportRows+1);
+    expect(await withOrganizationContext(prisma,org,tx=>tx.statementLine.count())).toBe(beforeStatementLines+1);
     const inactiveBankResponse=await call("bank-accounts",{name:"Inactive Bank",bankName:"Test Bank",currency:"USD"});
     expect(inactiveBankResponse.status).toBe(201);
     const inactiveBank=(await inactiveBankResponse.json() as {account:{id:string}}).account;
