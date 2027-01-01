@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ErrorRequestHandler, RequestHandler } from "express";
+import type { RequestHandler } from "express";
 import { performance } from "node:perf_hooks";
 
 type LogWriter = (line: string) => void;
