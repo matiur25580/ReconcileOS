@@ -29,7 +29,7 @@ reconciliationRouter.post("/:organizationId/reconciliation-runs",requireAuthenti
   const prior=await tx.query(prisma8.raw.sql`SELECT id::text AS id FROM reconciliation_runs
    WHERE organization_id=${organizationId} AND summary->>'importId'=${importId}
    LIMIT 1`.returnsRow({id:"pg/text@1"}).build());
-  if(prior)return {status:409 as const,error:"Import already reconciled",runId:prior.id};
+  if(prior.length>0)return {status:409 as const,error:"Import already reconciled",runId:prior[0]!.id};
   const lines=await tx.orm.public.StatementLine
    .where({organizationId,importId})
    .select("id","amountMinor","currency","transactionDate","externalReference")
@@ -50,19 +50,19 @@ reconciliationRouter.post("/:organizationId/reconciliation-runs",requireAuthenti
    .limit(501)
    .all();
   if(ledger.length>500)return {status:422 as const,error:"Scope exceeds synchronous matching limit of 500 records"};
-  const decisions=matchTransactions(ledger,lines);
+  const decisions=matchTransactions(ledger.map(item=>({...item,transactionDate:new Date(`${item.transactionDate}T00:00:00.000Z`)})),lines.map(item=>({...item,transactionDate:new Date(`${item.transactionDate}T00:00:00.000Z`)})));
   const now=new Date();
   const run=await tx.orm.public.ReconciliationRun
    .select("id")
    .create({organizationId,createdById:userId,status:"RUNNING",startedAt:now,ruleVersion:1});
   for(const match of decisions.matched){
-   await tx.orm.public.ReconciliationMatch.create({organizationId,runId:run.id,ledgerTransactionId:match.ledgerId,statementLineId:match.statementId,status:"CONFIRMED",confidence:match.confidence,explanation:{rule:match.rule,version:1}});
+   await tx.orm.public.ReconciliationMatch.create({organizationId,runId:run.id,ledgerTransactionId:match.ledgerId,statementLineId:match.statementId,status:"CONFIRMED",explanation:{rule:match.rule,version:1,confidence:match.confidence}});
    const updated=await tx.query(prisma8.raw.sql`UPDATE ledger_transactions
     SET status='MATCHED'::"TransactionStatus"
     WHERE id=${match.ledgerId} AND organization_id=${organizationId}
       AND status='PENDING'::"TransactionStatus"
     RETURNING id::text AS id`.returnsRow({id:"pg/text@1"}).build());
-   if(!updated)throw new Error("Ledger transaction changed during automatic reconciliation");
+   if(updated.length===0)throw new Error("Ledger transaction changed during automatic reconciliation");
   }
   for(const item of decisions.review){
    await tx.orm.public.ReconciliationException.create({organizationId,createdById:userId,statementLineId:item.statementId,reasonCode:"AMBIGUOUS_MATCH",description:"Multiple ledger candidates require manual review"});
@@ -71,9 +71,11 @@ reconciliationRouter.post("/:organizationId/reconciliation-runs",requireAuthenti
    await tx.orm.public.ReconciliationException.create({organizationId,createdById:userId,statementLineId:id,reasonCode:"UNMATCHED_STATEMENT",description:"No eligible ledger transaction found"});
   }
   const summary={importId,ledgerAccountId,matched:decisions.matched.length,review:decisions.review.length,unmatchedStatements:decisions.unmatched.length};
-  await tx.orm.public.ReconciliationRun
-   .where({id:run.id,organizationId})
-   .updateMany({status:"COMPLETED",completedAt:new Date(),summary});
+  const finalized=await tx.query(prisma8.raw.sql`UPDATE reconciliation_runs
+   SET status='COMPLETED'::"RunStatus",completed_at=${new Date()},summary=${JSON.stringify(summary)}::jsonb
+   WHERE id=${run.id} AND organization_id=${organizationId} AND status='RUNNING'::"RunStatus"
+   RETURNING id::text AS id`.returnsRow({id:"pg/text@1"}).build());
+  if(finalized.length===0)throw new Error("Reconciliation run could not be finalized");
   await tx.orm.public.AuditEvent.create({organizationId,actorId:userId,action:"reconciliation.completed",entityType:"ReconciliationRun",entityId:run.id,metadata:summary});
   return {status:201 as const,runId:run.id,summary};
  });
@@ -124,13 +126,11 @@ reconciliationRouter.post("/:organizationId/reconciliation-matches/manual",requi
    WHERE id=${ledgerTransactionId} AND organization_id=${organizationId}
      AND status='PENDING'::"TransactionStatus"
    RETURNING id::text AS id`.returnsRow({id:"pg/text@1"}).build());
-  if(!updated)throw new Error("Ledger transaction changed during manual matching");
-  await tx.orm.public.ReconciliationException
-   .where({organizationId,statementLineId,status:"OPEN"})
-   .updateMany({status:"RESOLVED",resolutionNote:reason,resolvedAt:now});
-  await tx.orm.public.ReconciliationException
-   .where({organizationId,statementLineId,status:"IN_REVIEW"})
-   .updateMany({status:"RESOLVED",resolutionNote:reason,resolvedAt:now});
+  if(updated.length===0)throw new Error("Ledger transaction changed during manual matching");
+  await tx.query(prisma8.raw.sql`UPDATE reconciliation_exceptions
+   SET status='RESOLVED'::"ExceptionStatus",resolution_note=${reason},resolved_at=${now}
+   WHERE organization_id=${organizationId} AND statement_line_id=${statementLineId}
+     AND status IN ('OPEN'::"ExceptionStatus",'IN_REVIEW'::"ExceptionStatus")`.build());
   await tx.orm.public.AuditEvent.create({organizationId,actorId:userId,action:"reconciliation.manual_match",entityType:"ReconciliationMatch",entityId:match.id,metadata:{statementLineId,ledgerTransactionId,reason}});
   return {status:201 as const,matchId:match.id};
  });
