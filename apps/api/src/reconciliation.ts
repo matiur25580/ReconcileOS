@@ -72,7 +72,7 @@ reconciliationRouter.post("/:organizationId/reconciliation-runs",requireAuthenti
   }
   const summary={importId,ledgerAccountId,matched:decisions.matched.length,review:decisions.review.length,unmatchedStatements:decisions.unmatched.length};
   const finalized=await tx.query(prisma8.raw.sql`UPDATE reconciliation_runs
-   SET status='COMPLETED'::"RunStatus",completed_at=${new Date()},summary=${JSON.stringify(summary)}::jsonb
+   SET status='COMPLETED'::"RunStatus",completed_at=${new Date().toISOString()}::timestamptz,summary=${JSON.stringify(summary)}::jsonb
    WHERE id=${run.id} AND organization_id=${organizationId} AND status='RUNNING'::"RunStatus"
    RETURNING id::text AS id`.returnsRow({id:"pg/text@1"}).build());
   if(finalized.length===0)throw new Error("Reconciliation run could not be finalized");
@@ -128,9 +128,9 @@ reconciliationRouter.post("/:organizationId/reconciliation-matches/manual",requi
    RETURNING id::text AS id`.returnsRow({id:"pg/text@1"}).build());
   if(updated.length===0)throw new Error("Ledger transaction changed during manual matching");
   await tx.query(prisma8.raw.sql`UPDATE reconciliation_exceptions
-   SET status='RESOLVED'::"ExceptionStatus",resolution_note=${reason},resolved_at=${now}
+   SET status='RESOLVED'::"ExceptionStatus",resolution_note=${reason},resolved_at=${now.toISOString()}::timestamptz
    WHERE organization_id=${organizationId} AND statement_line_id=${statementLineId}
-     AND status IN ('OPEN'::"ExceptionStatus",'IN_REVIEW'::"ExceptionStatus")`.build());
+     AND status IN ('OPEN'::"ExceptionStatus",'IN_REVIEW'::"ExceptionStatus")RETURNING id::text AS id`.returnsRow({id:"pg/text@1"}).build());
   await tx.orm.public.AuditEvent.create({organizationId,actorId:userId,action:"reconciliation.manual_match",entityType:"ReconciliationMatch",entityId:match.id,metadata:{statementLineId,ledgerTransactionId,reason}});
   return {status:201 as const,matchId:match.id};
  });
