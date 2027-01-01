@@ -47,17 +47,30 @@ exceptionRouter.post("/:organizationId/reconciliation-exceptions/:exceptionId/de
  const body=z.object({decision:z.enum(["APPROVE","REJECT"]),comment:z.string().trim().min(10).max(1000)}).strict().safeParse(req.body);
  if(!parsed.success||!body.success){res.status(400).json({error:"Invalid decision"});return;}
  const {organizationId,userId}=context(res);
- const result=await withOrganizationContext(prisma,organizationId,async tx=>{
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))::text`;
-  const item=await tx.reconciliationException.findFirst({where:{id:parsed.data,organizationId}});
+ const result=await prisma8.transaction(async tx=>{
+  await tx.query(prisma8.raw.sql`SELECT set_config('app.current_organization_id', ${organizationId}, true)`.returnsRow({set_config:"pg/text@1"}).build());
+  await tx.query(prisma8.raw.sql`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))::text AS locked`.returnsRow({locked:"pg/text@1"}).build());
+  const item=await tx.orm.public.ReconciliationException
+   .where({id:parsed.data,organizationId})
+   .select("id","status","createdById")
+   .first();
   if(!item)return {status:404 as const,error:"Exception not found"};
   if(item.status!=="OPEN"&&item.status!=="IN_REVIEW")return {status:409 as const,error:"Exception is already closed"};
   if(item.createdById===userId)return {status:403 as const,error:"A different user must review this exception"};
   const approve=body.data.decision==="APPROVE";
-  const approval=await tx.approval.create({data:{organizationId,exceptionId:item.id,actorId:userId,status:approve?"APPROVED":"REJECTED",comment:body.data.comment,decidedAt:new Date()}});
-  const updated=await tx.reconciliationException.updateMany({where:{id:item.id,organizationId,status:{in:["OPEN","IN_REVIEW"]}},data:{status:approve?"WAIVED":"IN_REVIEW",resolutionNote:body.data.comment,...(approve?{resolvedAt:new Date()}:{})}});
-  if(updated.count!==1)throw new Error("Exception state changed during decision");
-  await tx.auditEvent.create({data:{organizationId,actorId:userId,action:approve?"reconciliation_exception.waived":"reconciliation_exception.rejected",entityType:"ReconciliationException",entityId:item.id,metadata:{approvalId:approval.id,comment:body.data.comment}}});
+  const now=new Date();
+  const approval=await tx.orm.public.Approval
+   .select("id")
+   .create({organizationId,exceptionId:item.id,actorId:userId,status:approve?"APPROVED":"REJECTED",comment:body.data.comment,decidedAt:now});
+  const updated=await tx.query(prisma8.raw.sql`UPDATE reconciliation_exceptions
+   SET status=${approve?"WAIVED":"IN_REVIEW"}::"ExceptionStatus",
+       resolution_note=${body.data.comment},
+       resolved_at=${approve?now:null}
+   WHERE id=${item.id} AND organization_id=${organizationId}
+     AND status IN ('OPEN'::"ExceptionStatus",'IN_REVIEW'::"ExceptionStatus")
+   RETURNING id::text AS id`.returnsRow({id:"pg/text@1"}).build());
+  if(!updated)throw new Error("Exception state changed during decision");
+  await tx.orm.public.AuditEvent.create({organizationId,actorId:userId,action:approve?"reconciliation_exception.waived":"reconciliation_exception.rejected",entityType:"ReconciliationException",entityId:item.id,metadata:{approvalId:approval.id,comment:body.data.comment}});
   return {status:200 as const,approvalId:approval.id,exceptionStatus:approve?"WAIVED":"IN_REVIEW"};
  });
  res.status(result.status).json(result);
