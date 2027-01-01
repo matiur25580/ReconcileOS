@@ -50,6 +50,34 @@ describe.skipIf(!databaseUrl)("PostgreSQL shared rate-limit store", () => {
     }
   });
 
+  it("starts a fresh counter after the configured window expires", async () => {
+    const shortWindowStore = new PostgresRateLimitStore(databaseUrl);
+    const key = `integration-test:expiry:${randomUUID()}`;
+    shortWindowStore.init({ windowMs: 50 } as Parameters<typeof shortWindowStore.init>[0]);
+    try {
+      expect((await shortWindowStore.increment(key)).totalHits).toBe(1);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const afterExpiry = await shortWindowStore.increment(key);
+      expect(afterExpiry.totalHits).toBe(1);
+      expect(afterExpiry.resetTime.getTime()).toBeGreaterThan(Date.now());
+    } finally {
+      await shortWindowStore.resetKey(key);
+      await shortWindowStore.shutdown();
+    }
+  });
+
+  it("decrements without allowing a counter to become negative", async () => {
+    const key = `integration-test:decrement:${randomUUID()}`;
+    try {
+      await firstInstance.increment(key);
+      await firstInstance.decrement(key);
+      await firstInstance.decrement(key);
+      expect((await secondInstance.increment(key)).totalHits).toBe(1);
+    } finally {
+      await firstInstance.resetKey(key);
+    }
+  });
+
   it("resets an individual key without affecting another counter", async () => {
     const keyA = `integration-test:${randomUUID()}`;
     const keyB = `integration-test:${randomUUID()}`;
