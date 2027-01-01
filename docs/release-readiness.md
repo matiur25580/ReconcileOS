@@ -19,7 +19,7 @@
 - [ ] Provision managed PostgreSQL, TLS, backups, point-in-time recovery and a tested restore procedure.
 - [ ] Configure distinct migration-owner and non-owner runtime database credentials; runtime role must not own tables or have BYPASSRLS.
 - [ ] Configure production DATABASE_URL, WEB_ORIGIN, session-cookie settings and all platform-specific variables without committing secrets.
-- [ ] Replace the process-local authentication rate limiter with a shared store before running multiple API instances.
+- [x] Replace the process-local authentication rate limiter with an atomic PostgreSQL-backed store shared across API instances. Verify the migration and runtime-role grants in CI before release.
 - [ ] Complete the Prisma 8 route migration or explicitly freeze and document the supported mixed-runtime boundary.
 - [ ] Add durable background processing for imports/reconciliation if workloads exceed synchronous limits.
 - [ ] Add structured, redacted logs, error monitoring, metrics, alerting and operational runbooks.
