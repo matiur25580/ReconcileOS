@@ -55,7 +55,7 @@ export function createApp() {
   app.use("/api/v1/organizations", reportRouter);
 
   app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
-    process.stderr.write(`API request failed: ${error instanceof Error ? error.name : "UnknownError"}\n`);
+    logApiError(error, response.locals.requestId as string | undefined);
     if (typeof error === "object" && error !== null && "status" in error && (error.status === 400 || error.status === 413)) {
       response.status(error.status).json({error:error.status===413?"Request body too large":"Invalid request body"});
       return;
