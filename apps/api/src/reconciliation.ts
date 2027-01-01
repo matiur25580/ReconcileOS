@@ -42,7 +42,7 @@ reconciliationRouter.post("/:organizationId/reconciliation-runs",requireAuthenti
    WHERE m.organization_id=${organizationId} AND m.status='CONFIRMED'::"MatchStatus"
      AND s.import_id=${importId}
    LIMIT 1`.returnsRow({id:"pg/text@1"}).build());
-  if(already)return {status:409 as const,error:"Import contains previously matched lines; automatic replay is not allowed"};
+  if(already.length>0)return {status:409 as const,error:"Import contains previously matched lines; automatic replay is not allowed"};
   const ledger=await tx.orm.public.LedgerTransaction
    .where({organizationId,ledgerAccountId,status:"PENDING",currency:account.currency})
    .select("id","amountMinor","currency","transactionDate","externalReference")
