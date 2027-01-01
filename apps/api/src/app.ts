@@ -8,6 +8,7 @@ import { reportRouter } from "./reports.js";
 import { ledgerRouter } from "./ledger.js";
 import { reconciliationRouter } from "./reconciliation.js";
 import { authRouter, organizationRouter } from "./auth.js";
+import { logApiError, requestLogger } from "./logger.js";
 
 export function createApp() {
   const app = express();
@@ -15,6 +16,7 @@ export function createApp() {
 
   app.disable("x-powered-by");
   app.use(helmet());
+  app.use(requestLogger());
   app.use(cors({ origin: webOrigin, credentials: true }));
   app.use(express.json({ limit: "1mb" }));
 
