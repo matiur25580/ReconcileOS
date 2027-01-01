@@ -99,6 +99,23 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  container-build:
+    name: Validate Docker Compose and build development images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+
+      - name: Build API development image
+        run: docker build --file apps/api/Dockerfile --tag reconcileos-api:ci .
+
+      - name: Build web development image
+        run: docker build --file apps/web/Dockerfile --tag reconcileos-web:ci .
+
   commit-lockfile:
     name: Commit verified npm lockfile
     needs: quality
