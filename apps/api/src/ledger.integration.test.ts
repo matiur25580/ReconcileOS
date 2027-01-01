@@ -207,7 +207,7 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     expect(await withOrganizationContext(prisma,org,tx=>tx.ledgerTransaction.findUniqueOrThrow({where:{id:guardedLedgerId}})).then(x=>x.status)).toBe("MATCHED");
     expect(await withOrganizationContext(prisma,org,tx=>tx.auditEvent.count({where:{action:"reconciliation.manual_match"}}))).toBe(auditBeforeGuard+1);
 
-    const exceptionImportResponse=await call(path,{fileName:"exception-queue.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\\n2026-12-31,Unmatched statement item,7777,USD,exception-ref"});
+    const exceptionImportResponse=await call(path,{fileName:"exception-queue.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\n2026-12-31,Unmatched statement item,7777,USD,exception-ref"});
     expect(exceptionImportResponse.status).toBe(201);
     const exceptionImportId=(await exceptionImportResponse.json() as {statement:{id:string}}).statement.id;
     const exceptionRunResponse=await call("reconciliation-runs",{importId:exceptionImportId,ledgerAccountId:account});
