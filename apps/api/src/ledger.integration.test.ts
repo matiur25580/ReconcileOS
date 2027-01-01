@@ -223,6 +223,24 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     expect(await exceptionDetail.json()).toMatchObject({exception:{id:exceptionPage.exceptions[0]!.id,status:"OPEN"},auditEvents:[]});
     expect((await call("reconciliation-exceptions?status=INVALID",undefined,"GET")).status).toBe(400);
     expect((await fetch(base+"/organizations/"+other+"/reconciliation-exceptions",{headers:{cookie}})).status).toBe(403);
+    const secondExceptionImport=await call(path,{fileName:"exception-queue-second.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\\n2026-12-31,Second unmatched item,8888,USD,exception-ref-2"});
+    expect(secondExceptionImport.status).toBe(201);
+    const secondExceptionImportId=(await secondExceptionImport.json() as {statement:{id:string}}).statement.id;
+    expect((await call("reconciliation-runs",{importId:secondExceptionImportId,ledgerAccountId:account})).status).toBe(201);
+    const exceptionFirstPage=await call("reconciliation-exceptions?limit=1&status=OPEN",undefined,"GET");
+    expect(exceptionFirstPage.status).toBe(200);
+    const exceptionFirstPageBody=await exceptionFirstPage.json() as {exceptions:Array<{id:string}>;nextCursor:string|null};
+    expect(exceptionFirstPageBody.exceptions).toHaveLength(1);
+    expect(exceptionFirstPageBody.nextCursor).toBe(exceptionFirstPageBody.exceptions[0]?.id);
+    expect(exceptionFirstPageBody.nextCursor).not.toBeNull();
+    const exceptionSecondPage=await call("reconciliation-exceptions?limit=1&status=OPEN&cursor="+exceptionFirstPageBody.nextCursor,undefined,"GET");
+    expect(exceptionSecondPage.status).toBe(200);
+    const exceptionSecondPageBody=await exceptionSecondPage.json() as {exceptions:Array<{id:string}>;nextCursor:string|null};
+    expect(exceptionSecondPageBody.exceptions).toHaveLength(1);
+    expect(exceptionSecondPageBody.exceptions[0]?.id).not.toBe(exceptionFirstPageBody.exceptions[0]?.id);
+    expect(exceptionSecondPageBody.nextCursor).toBeNull();
+    expect((await call("reconciliation-exceptions?cursor=invalid",undefined,"GET")).status).toBe(400);
+    expect((await call("reconciliation-exceptions/"+exceptionFirstPageBody.exceptions[0]!.id+"/decision",{decision:"APPROVE",comment:"Review must be performed by a separate authorized user"})).status).toBe(403);
 
     for (const [sourceKey, amountMinor] of [["pagination-a", "3100"], ["pagination-b", "3200"]] as const) {
       const created = await call("ledger-transactions", {
