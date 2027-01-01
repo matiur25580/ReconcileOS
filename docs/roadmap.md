@@ -52,7 +52,7 @@ This roadmap records verified repository capabilities, not aspirations. A checkb
 - [x] HTTP security headers, bounded JSON request body and health endpoint
 - [x] GitHub Actions workflow for schema validation, migrations, restricted DB role, typecheck, build and tests
 - [x] Dependency audit workflow configuration
-- [ ] Replace process-local rate limiter with a shared store for multi-instance production
+- [x] Replace process-local authentication limiter with atomic PostgreSQL-backed shared storage
 - [ ] Apply and verify tenant context across every route during complete Prisma 8 migration
 - [ ] Structured, redacted application logging and operational metrics
 - [ ] Secure object-storage upload pipeline (current CSV endpoint accepts bounded text payloads only)
