@@ -223,7 +223,7 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     expect(await exceptionDetail.json()).toMatchObject({exception:{id:exceptionPage.exceptions[0]!.id,status:"OPEN"},auditEvents:[]});
     expect((await call("reconciliation-exceptions?status=INVALID",undefined,"GET")).status).toBe(400);
     expect((await fetch(base+"/organizations/"+other+"/reconciliation-exceptions",{headers:{cookie}})).status).toBe(403);
-    const secondExceptionImport=await call(path,{fileName:"exception-queue-second.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\\n2026-12-31,Second unmatched item,8888,USD,exception-ref-2"});
+    const secondExceptionImport=await call(path,{fileName:"exception-queue-second.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\n2026-12-31,Second unmatched item,8888,USD,exception-ref-2"});
     expect(secondExceptionImport.status).toBe(201);
     const secondExceptionImportId=(await secondExceptionImport.json() as {statement:{id:string}}).statement.id;
     expect((await call("reconciliation-runs",{importId:secondExceptionImportId,ledgerAccountId:account})).status).toBe(201);
