@@ -163,7 +163,7 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const run=(await runResponse.json() as {runId:string}).runId;
     expect((await call("reconciliation-runs",{importId,ledgerAccountId:account})).status).toBe(409);
 
-    const concurrentRunImportResponse=await call(path,{fileName:"automatic-concurrency.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\\n2026-12-31,Concurrent automatic run,987654,USD,automatic-race"});
+    const concurrentRunImportResponse=await call(path,{fileName:"automatic-concurrency.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\n2026-12-31,Concurrent automatic run,987654,USD,automatic-race"});
     expect(concurrentRunImportResponse.status).toBe(201);
     const concurrentRunImportId=(await concurrentRunImportResponse.json() as {statement:{id:string}}).statement.id;
     const beforeAutomaticRuns=await withOrganizationContext(prisma,org,tx=>tx.reconciliationRun.count());
