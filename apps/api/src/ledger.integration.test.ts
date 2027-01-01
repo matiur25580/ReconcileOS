@@ -179,7 +179,33 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const raceLineId=(await raceLines.json() as {lines:Array<{id:string}>}).lines[0]!.id;
     const manualBody={statementLineId:raceLineId,ledgerTransactionId:raceLedgerId,reason:"Verified concurrent duplicate request"};
     const concurrent=await Promise.all([call("reconciliation-matches/manual",manualBody),call("reconciliation-matches/manual",manualBody)]);
+
     expect(concurrent.map(x=>x.status).sort()).toEqual([201,409]);
+
+    const guardedLedgerResponse=await call("ledger-transactions",{ledgerAccountId:account,description:"Pending import guard",amountMinor:"4100",currency:"USD",transactionDate:"2026-12-31",sourceKey:"manual-import-guard"});
+    expect(guardedLedgerResponse.status).toBe(201);
+    const guardedLedgerId=(await guardedLedgerResponse.json() as {transaction:{id:string}}).transaction.id;
+    const guardedImportResponse=await call(path,{fileName:"manual-import-guard.csv",csv:"transactionDate,description,amountMinor,currency,externalReference\\n2026-12-31,Pending import guard,4100,USD,guard-ref"});
+    expect(guardedImportResponse.status).toBe(201);
+    const guardedImportId=(await guardedImportResponse.json() as {statement:{id:string}}).statement.id;
+    const guardedLine=await withOrganizationContext(prisma,org,tx=>tx.statementLine.findFirstOrThrow({where:{importId:guardedImportId}}));
+    await withOrganizationContext(prisma,org,tx=>tx.statementImport.update({where:{id:guardedImportId},data:{status:"PROCESSING"}}));
+    const guardedMatchBody={statementLineId:guardedLine.id,ledgerTransactionId:guardedLedgerId,reason:"Wait until statement import completes"};
+    const matchesBeforeGuard=await withOrganizationContext(prisma,org,tx=>tx.reconciliationMatch.count({where:{OR:[{statementLineId:guardedLine.id},{ledgerTransactionId:guardedLedgerId}]}}));
+    const runsBeforeGuard=await withOrganizationContext(prisma,org,tx=>tx.reconciliationRun.count());
+    const auditBeforeGuard=await withOrganizationContext(prisma,org,tx=>tx.auditEvent.count({where:{action:"reconciliation.manual_match"}}));
+    const blockedManualMatch=await call("reconciliation-matches/manual",guardedMatchBody);
+    expect(blockedManualMatch.status).toBe(422);
+    expect(await withOrganizationContext(prisma,org,tx=>tx.ledgerTransaction.findUniqueOrThrow({where:{id:guardedLedgerId}})).then(x=>x.status)).toBe("PENDING");
+    expect(await withOrganizationContext(prisma,org,tx=>tx.reconciliationMatch.count({where:{OR:[{statementLineId:guardedLine.id},{ledgerTransactionId:guardedLedgerId}]}}))).toBe(matchesBeforeGuard);
+    expect(await withOrganizationContext(prisma,org,tx=>tx.reconciliationRun.count())).toBe(runsBeforeGuard);
+    expect(await withOrganizationContext(prisma,org,tx=>tx.auditEvent.count({where:{action:"reconciliation.manual_match"}}))).toBe(auditBeforeGuard);
+
+    await withOrganizationContext(prisma,org,tx=>tx.statementImport.update({where:{id:guardedImportId},data:{status:"COMPLETED"}}));
+    const allowedManualMatch=await call("reconciliation-matches/manual",guardedMatchBody);
+    expect(allowedManualMatch.status).toBe(201);
+    expect(await withOrganizationContext(prisma,org,tx=>tx.ledgerTransaction.findUniqueOrThrow({where:{id:guardedLedgerId}})).then(x=>x.status)).toBe("MATCHED");
+    expect(await withOrganizationContext(prisma,org,tx=>tx.auditEvent.count({where:{action:"reconciliation.manual_match"}}))).toBe(auditBeforeGuard+1);
 
     for (const [sourceKey, amountMinor] of [["pagination-a", "3100"], ["pagination-b", "3200"]] as const) {
       const created = await call("ledger-transactions", {
