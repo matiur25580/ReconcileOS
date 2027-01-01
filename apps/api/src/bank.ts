@@ -122,7 +122,7 @@ bankRouter.post("/:organizationId/bank-accounts/:bankAccountId/statement-imports
       for(const line of lines){
         await tx.orm.public.StatementLine.create({
           organizationId,importId:created.id,lineNumber:line.lineNumber,
-          transactionDate:line.transactionDate,description:line.description,
+          transactionDate:line.transactionDate.toISOString().slice(0,10),description:line.description,
           amountMinor:line.amountMinor,currency:line.currency,
           ...(line.externalReference!==null?{externalReference:line.externalReference}:{}),
           rawData:line.rawData,
