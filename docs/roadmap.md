@@ -8,7 +8,7 @@ This roadmap records verified repository capabilities, not aspirations. A checkb
 - [x] Monorepo workspace skeleton
 - [x] System architecture and architecture decisions
 - [x] Scaffold, workspace typecheck and build are exercised by GitHub Actions
-- [x] Containerized local development stack (Dockerfiles and Compose; CI image-build verification)
+- [x] Containerized local development stack (Dockerfiles and Compose)
 
 **Status:** Core foundation and reproducible containerized local development are implemented. Production container hardening remains separate.
 
@@ -57,7 +57,7 @@ This roadmap records verified repository capabilities, not aspirations. A checkb
 - [ ] Structured, redacted application logging and operational metrics
 - [ ] Secure object-storage upload pipeline (current CSV endpoint accepts bounded text payloads only)
 - [x] Dockerfiles and reproducible local Compose stack
-- [x] CI validation of Compose configuration and API/web development image builds
+- [ ] CI validation of Compose configuration and API/web development image builds
 - [ ] Production migration rehearsal and least-privilege runtime role verification outside CI
 - [ ] Browser E2E and load/security test evidence
 
