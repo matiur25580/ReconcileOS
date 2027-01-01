@@ -1,8 +1,6 @@
 import {Router} from "express";
 import {z} from "zod";
-import {prisma} from "./db.js";
 import {db as prisma8} from "./prisma/db.js";
-import {withOrganizationContext} from "./tenant-context.js";
 import {requireAuthentication,requireOrganizationMembership,requireRoles} from "./auth.js";
 export const exceptionRouter=Router();
 const read=[requireAuthentication,requireOrganizationMembership];
@@ -26,20 +24,27 @@ exceptionRouter.get("/:organizationId/reconciliation-exceptions",...read,async(r
 exceptionRouter.get("/:organizationId/reconciliation-exceptions/:exceptionId",...read,async(req,res)=>{
  const parsed=id.safeParse(req.params.exceptionId);if(!parsed.success){res.status(400).json({error:"Invalid exception ID"});return;}
  const {organizationId}=context(res);
- const item=await prisma8.transaction(async tx=>{
+ const result=await prisma8.transaction(async tx=>{
   await tx.query(prisma8.raw.sql`SELECT set_config('app.current_organization_id', ${organizationId}, true)`.returnsRow({set_config:"pg/text@1"}).build());
-  return tx.orm.public.ReconciliationException
+  const item=await tx.orm.public.ReconciliationException
    .where({id:parsed.data,organizationId})
    .select("id","organizationId","ledgerTransactionId","statementLineId","createdById","status","reasonCode","description","resolutionNote","resolvedAt","createdAt")
    .first();
+  if(!item)return null;
+  const approvals=await tx.orm.public.Approval
+   .where({organizationId,exceptionId:item.id})
+   .select("id","actorId","status","comment","decidedAt")
+   .orderBy(approval=>approval.createdAt.asc())
+   .all();
+  const auditEvents=await tx.orm.public.AuditEvent
+   .where({organizationId,entityType:"ReconciliationException",entityId:item.id})
+   .select("id","actorId","action","metadata","occurredAt")
+   .orderBy(event=>event.occurredAt.asc())
+   .limit(100)
+   .all();
+  return {item:{...item,approvals},auditEvents};
  });
- if(!item){res.status(404).json({error:"Exception not found"});return;}
- const related=await withOrganizationContext(prisma,organizationId,async tx=>{
-  const approvals=await tx.approval.findMany({where:{organizationId,exceptionId:item.id},orderBy:{createdAt:"asc"},select:{id:true,actorId:true,status:true,comment:true,decidedAt:true}});
-  const auditEvents=await tx.auditEvent.findMany({where:{organizationId,entityType:"ReconciliationException",entityId:item.id},orderBy:{occurredAt:"asc"},take:100,select:{id:true,actorId:true,action:true,metadata:true,occurredAt:true}});
-  return {approvals,auditEvents};
- });
- const result={item:{...item,approvals:related.approvals},auditEvents:related.auditEvents};
+ if(!result){res.status(404).json({error:"Exception not found"});return;}
  res.json({exception:result.item,auditEvents:result.auditEvents});
 });
 exceptionRouter.post("/:organizationId/reconciliation-exceptions/:exceptionId/decision",...decide,async(req,res)=>{
