@@ -59,7 +59,8 @@ describe.skipIf(!databaseUrl)("PostgreSQL shared rate-limit store", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       const afterExpiry = await shortWindowStore.increment(key);
       expect(afterExpiry.totalHits).toBe(1);
-      expect(afterExpiry.resetTime.getTime()).toBeGreaterThan(Date.now());
+      expect(afterExpiry.resetTime).toBeInstanceOf(Date);
+      expect(afterExpiry.resetTime?.getTime()).toBeGreaterThan(Date.now());
     } finally {
       await shortWindowStore.resetKey(key);
       await shortWindowStore.shutdown();
