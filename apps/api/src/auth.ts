@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import rateLimit from "express-rate-limit";
+import { PostgresRateLimitStore } from "./rate-limit-store.js";
 import { z } from "zod";
 import { prisma } from "./db.js";
 import { db as prisma8 } from "./prisma/db.js";
@@ -138,6 +139,7 @@ function organizationSlug(name: string): string {
   return `${base || "organization"}-${randomBytes(4).toString("hex")}`;
 }
 const authLimiter = rateLimit({
+  store: new PostgresRateLimitStore(),
   windowMs: 15 * 60 * 1000,
   limit: 10,
   standardHeaders: "draft-7",
