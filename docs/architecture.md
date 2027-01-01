@@ -37,7 +37,8 @@ flowchart TD
 - Session cookies are HttpOnly, SameSite=Lax, and Secure in production. Sessions expire after seven days and can be revoked at logout.
 - Authentication resolves the opaque cookie to a database session. Organization access is then checked against a membership row inside transaction-local RLS context. A client-supplied organization ID is only a selector, never proof of membership.
 - RBAC is deny-by-default. OWNER and ADMIN can list members; finance and audit permissions are mapped by role in the API.
-- Authentication endpoints are rate-limited. The current limiter uses process memory; production multi-instance deployments need a shared rate-limit store.
+- Authentication endpoints use an atomic PostgreSQL-backed rate-limit store shared across API instances.
+- HTTP requests emit structured JSON logs with a generated request ID, method, path, status and duration. Query strings, headers, cookies, request bodies, IP addresses and error messages are deliberately excluded; unhandled errors record only the error class and request ID.
 - Mutating browser requests with an Origin header must match WEB_ORIGIN. SameSite cookies provide an additional CSRF defense.
 
 ## Architectural decisions
