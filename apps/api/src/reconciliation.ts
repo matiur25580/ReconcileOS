@@ -49,9 +49,10 @@ reconciliationRouter.post("/:organizationId/reconciliation-matches/manual",requi
  const {statementLineId,ledgerTransactionId,reason}=input.data;
  const result=await withOrganizationContext(prisma,organizationId,async tx=>{
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))::text`;
-  const line=await tx.statementLine.findFirst({where:{id:statementLineId,organizationId}});
+  const line=await tx.statementLine.findFirst({where:{id:statementLineId,organizationId},include:{statementImport:{select:{status:true}}}});
   const ledger=await tx.ledgerTransaction.findFirst({where:{id:ledgerTransactionId,organizationId}});
   if(!line||!ledger||line.currency!==ledger.currency)return {status:422 as const,error:"Eligible same-currency records required"};
+  if(line.statementImport.status!=="COMPLETED")return {status:422 as const,error:"Statement import must be completed before manual matching"};
   if(ledger.status!=="PENDING")return {status:409 as const,error:"Ledger transaction is no longer pending"};
   const existing=await tx.reconciliationMatch.findFirst({where:{organizationId,status:"CONFIRMED",OR:[{statementLineId},{ledgerTransactionId}]}});
   if(existing)return {status:409 as const,error:"One of the records is already matched"};
