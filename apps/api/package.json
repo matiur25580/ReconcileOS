@@ -7,7 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run",
+    "test": "vitest run --exclude '**/dist/**'",
     "db:generate": "prisma7 generate",
     "db:migrate:dev": "prisma7 migrate dev",
     "db:migrate:deploy": "prisma7 migrate deploy",
