@@ -159,7 +159,7 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     expect(lineResponse.status).toBe(200);
     expect(await lineResponse.json()).toMatchObject({lines:[{lineNumber:1,amountMinor:"9007199254740993",currency:"USD"}]});
     const runResponse=await call("reconciliation-runs",{importId,ledgerAccountId:account});
-    expect(runResponse.status).toBe(201);
+    expect(runResponse.status, `Automatic reconciliation unexpectedly returned ${runResponse.status}: ${await runResponse.clone().text()}`).toBe(201);
     const run=(await runResponse.json() as {runId:string}).runId;
     expect((await call("reconciliation-runs",{importId,ledgerAccountId:account})).status).toBe(409);
 
