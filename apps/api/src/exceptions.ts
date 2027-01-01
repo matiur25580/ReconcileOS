@@ -70,11 +70,11 @@ exceptionRouter.post("/:organizationId/reconciliation-exceptions/:exceptionId/de
   const updated=await tx.query(prisma8.raw.sql`UPDATE reconciliation_exceptions
    SET status=${approve?"WAIVED":"IN_REVIEW"}::"ExceptionStatus",
        resolution_note=${body.data.comment},
-       resolved_at=${approve?now:null}
+       resolved_at=CASE WHEN ${approve} THEN ${now} ELSE NULL END
    WHERE id=${item.id} AND organization_id=${organizationId}
      AND status IN ('OPEN'::"ExceptionStatus",'IN_REVIEW'::"ExceptionStatus")
    RETURNING id::text AS id`.returnsRow({id:"pg/text@1"}).build());
-  if(!updated)throw new Error("Exception state changed during decision");
+  if(updated.length===0)throw new Error("Exception state changed during decision");
   await tx.orm.public.AuditEvent.create({organizationId,actorId:userId,action:approve?"reconciliation_exception.waived":"reconciliation_exception.rejected",entityType:"ReconciliationException",entityId:item.id,metadata:{approvalId:approval.id,comment:body.data.comment}});
   return {status:200 as const,approvalId:approval.id,exceptionStatus:approve?"WAIVED":"IN_REVIEW"};
  });
