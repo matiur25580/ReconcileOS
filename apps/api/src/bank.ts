@@ -101,17 +101,54 @@ bankRouter.post("/:organizationId/bank-accounts/:bankAccountId/statement-imports
   if(!id.success||!input.success){res.status(400).json({error:"Invalid import request"});return;}
   const {organizationId,userId}=membership(res);
   const checksum=createHash("sha256").update(input.data.csv,"utf8").digest("hex");
-  const account=await withOrganizationContext(prisma,organizationId,tx=>tx.bankAccount.findFirst({where:{id:id.data,organizationId,isActive:true},select:{currency:true}}));
-  if(!account){res.status(404).json({error:"Active bank account not found"});return;}
-  let lines:ReturnType<typeof parseStatement>;
-  try{lines=parseStatement(input.data.csv,account.currency);}catch(e){res.status(422).json({error:e instanceof Error?e.message:"Invalid CSV"});return;}
   try{
-    const statement=await withOrganizationContext(prisma,organizationId,async tx=>{
-      const s=await tx.statementImport.create({data:{organizationId,bankAccountId:id.data,createdById:userId,fileName:input.data.fileName,fileChecksum:checksum,status:"COMPLETED",rowCount:lines.length,completedAt:new Date()},select:importSelect});
-      await tx.statementLine.createMany({data:lines.map(line=>({...line,organizationId,importId:s.id}))});
-      await tx.auditEvent.create({data:{organizationId,actorId:userId,action:"statement_import.completed",entityType:"StatementImport",entityId:s.id,metadata:{bankAccountId:id.data,rowCount:lines.length,checksum}}});return s;
-    });res.status(201).json({statement});
-  }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==="P2002"){res.status(409).json({error:"Statement content already imported"});return;}throw e;}
+    const statement=await prisma8.transaction(async tx=>{
+      await tx.query(
+        prisma8.raw.sql`SELECT set_config('app.current_organization_id', ${organizationId}, true)`
+          .returnsRow({set_config:"pg/text@1"}).build(),
+      );
+      const accounts=await tx.orm.public.BankAccount
+        .where({id:id.data,organizationId,isActive:true})
+        .select("currency")
+        .limit(1)
+        .all();
+      const account=accounts[0];
+      if(!account)return null;
+      const lines=parseStatement(input.data.csv,account.currency);
+      const created=await tx.orm.public.StatementImport
+        .select("id","bankAccountId","fileName","fileChecksum","status","rowCount","createdAt","completedAt")
+        .create({
+          organizationId,bankAccountId:id.data,createdById:userId,
+          fileName:input.data.fileName,fileChecksum:checksum,status:"COMPLETED",
+          rowCount:lines.length,completedAt:new Date(),
+        });
+      for(const line of lines){
+        await tx.orm.public.StatementLine.create({
+          organizationId,importId:created.id,lineNumber:line.lineNumber,
+          transactionDate:line.transactionDate,description:line.description,
+          amountMinor:line.amountMinor,currency:line.currency,
+          ...(line.externalReference!==null?{externalReference:line.externalReference}:{}),
+          rawData:line.rawData,
+        });
+      }
+      await tx.orm.public.AuditEvent.create({
+        organizationId,actorId:userId,action:"statement_import.completed",
+        entityType:"StatementImport",entityId:created.id,
+        metadata:{bankAccountId:id.data,rowCount:lines.length,checksum},
+      });
+      return created;
+    });
+    if(!statement){res.status(404).json({error:"Active bank account not found"});return;}
+    res.status(201).json({statement});
+  }catch(e){
+    if(e instanceof Error&&"sqlState" in e&&e.sqlState==="23505"){
+      res.status(409).json({error:"Statement content already imported"});return;
+    }
+    if(e instanceof Error&&/Invalid header|Invalid date|Invalid transaction|Invalid amount|Too many|Unclosed quote|Unexpected|Multiline/.test(e.message)){
+      res.status(422).json({error:e.message});return;
+    }
+    throw e;
+  }
 });
 bankRouter.get("/:organizationId/statement-imports",...access,async(req,res)=>{
   const q=listInput.safeParse(req.query);
