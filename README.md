@@ -53,9 +53,11 @@ CSV JSON payload: `{"fileName":"statement.csv","csv":"transactionDate,descriptio
 
 Sessions store only hashes of random tokens. Cookies are HttpOnly and SameSite=Lax, with Secure enabled in production. Authentication endpoints are rate-limited; the current rate-limit store is process-local and must be replaced with a shared store for multi-instance production. Use a non-superuser application DB role without BYPASSRLS. Email verification, password reset, MFA, and production deployment are not implemented.
 
-## Status
+## Current delivery status
 
-Early development. Authentication, membership verification, role middleware, PostgreSQL RLS, and CI integration tests are implemented. Statement import, reconciliation workflows, production hardening, and deployment are not complete. Do not process real financial data.
+The repository contains a working PERN application foundation and implemented core finance workflows: authentication and RBAC, tenant-scoped ledger and bank accounts, bounded CSV statement imports, automatic and manual reconciliation, exception review, audit history, reporting endpoints, and a React workspace. PostgreSQL migrations/RLS, API contract discovery, and GitHub Actions quality checks are also present.
+
+This is **not yet a production-ready financial system**. Multi-instance rate limiting, complete Prisma 8 migration, end-to-end browser coverage, structured operational logging, container packaging, production deployment, and a repeatable synthetic demo seed still need completion and verification. Read [the delivery roadmap](docs/roadmap.md) and [release readiness checklist](docs/release-readiness.md) before treating any milestone as done. Use synthetic data only; do not process real bank or customer financial data.
 
 
 ### Reconciliation matching (rule version 1)
