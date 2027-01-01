@@ -1,6 +1,7 @@
 import {Router} from "express";
 import {z} from "zod";
 import {prisma} from "./db.js";
+import {db as prisma8} from "./prisma/db.js";
 import {withOrganizationContext} from "./tenant-context.js";
 import {requireAuthentication,requireOrganizationMembership,requireRoles} from "./auth.js";
 export const exceptionRouter=Router();
@@ -12,7 +13,14 @@ exceptionRouter.get("/:organizationId/reconciliation-exceptions",...read,async(r
  const q=z.object({status:z.enum(["OPEN","IN_REVIEW","RESOLVED","WAIVED"]).optional(),cursor:id.optional(),limit:z.coerce.number().int().min(1).max(100).default(25)}).strict().safeParse(req.query);
  if(!q.success){res.status(400).json({error:"Invalid filter"});return;}
  const {organizationId}=context(res);
- const rows=await withOrganizationContext(prisma,organizationId,tx=>tx.reconciliationException.findMany({where:{organizationId,...(q.data.status?{status:q.data.status}:{}),...(q.data.cursor?{id:{gt:q.data.cursor}}:{})},orderBy:{id:"asc"},take:q.data.limit+1,select:{id:true,status:true,reasonCode:true,description:true,createdAt:true}}));
+ const rows=await prisma8.transaction(async tx=>{
+  await tx.query(prisma8.raw.sql`SELECT set_config('app.current_organization_id', ${organizationId}, true)`.returnsRow({set_config:"pg/text@1"}).build());
+  const exceptions=tx.orm.public.ReconciliationException
+   .where({organizationId,...(q.data.status?{status:q.data.status}:{})})
+   .select("id","status","reasonCode","description","createdAt")
+   .orderBy(exception=>exception.id.asc());
+  return (q.data.cursor?exceptions.where(exception=>exception.id.gt(q.data.cursor!)).limit(q.data.limit+1):exceptions.limit(q.data.limit+1)).all();
+ });
  const page=rows.slice(0,q.data.limit);res.json({exceptions:page,nextCursor:rows.length>q.data.limit?page.at(-1)?.id:null});
 });
 exceptionRouter.get("/:organizationId/reconciliation-exceptions/:exceptionId",...read,async(req,res)=>{
