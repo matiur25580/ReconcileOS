@@ -110,6 +110,22 @@ describe.skipIf(!process.env.DATABASE_URL)("ledger API", () => {
     const statement=(await imported.json() as {statement:{id:string;rowCount:number}}).statement;
     expect(statement.rowCount).toBe(1);
     expect((await call(path,{fileName:"renamed.csv",csv})).status).toBe(409);
+    const importAuditCount=()=>withOrganizationContext(prisma,org,tx=>tx.auditEvent.count({where:{entityType:"StatementImport",action:"statement_import.completed"}}));
+    const beforeConcurrent=await importAuditCount();
+    const concurrentCsv="transactionDate,description,amountMinor,currency,externalReference\n2026-12-31,Concurrent duplicate,700,USD,concurrent";
+    const concurrentImports=await Promise.all([
+      call(path,{fileName:"concurrent-a.csv",csv:concurrentCsv}),
+      call(path,{fileName:"concurrent-b.csv",csv:concurrentCsv}),
+    ]);
+    expect(concurrentImports.map(response=>response.status).sort()).toEqual([201,409]);
+    expect(await importAuditCount()).toBe(beforeConcurrent+1);
+    const inactiveBankResponse=await call("bank-accounts",{name:"Inactive Bank",bankName:"Test Bank",currency:"USD"});
+    expect(inactiveBankResponse.status).toBe(201);
+    const inactiveBank=(await inactiveBankResponse.json() as {account:{id:string}}).account;
+    await withOrganizationContext(prisma,org,tx=>tx.bankAccount.update({where:{id:inactiveBank.id},data:{isActive:false}}));
+    expect((await call("bank-accounts/"+inactiveBank.id+"/statement-imports",{fileName:"inactive.csv",csv})).status).toBe(404);
+    const otherOrgBank=await withOrganizationContext(prisma,other,tx=>tx.bankAccount.create({data:{organizationId:other,name:"Private Bank",bankName:"Other Bank",currency:"USD"}}));
+    expect((await call("bank-accounts/"+otherOrgBank.id+"/statement-imports",{fileName:"foreign.csv",csv})).status).toBe(404);
     expect((await call("statement-imports",undefined,"GET")).status).toBe(200);
     const stored=await withOrganizationContext(prisma,org,tx=>tx.statementLine.findMany({where:{importId:statement.id}}));
     expect(stored[0]?.amountMinor).toBe(-9007199254740993n);
