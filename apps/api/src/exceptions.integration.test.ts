@@ -20,6 +20,11 @@ describe.skipIf(!process.env.DATABASE_URL)("exception approval API",()=>{
    expect((await fetch(base+"/organizations/"+org+"/reconciliation-runs/"+crypto.randomUUID(),{headers:{cookie:reviewer.cookie}})).status).toBe(404);
    expect((await fetch(base+"/organizations/"+reviewer.data.organization.id+"/reconciliation-dashboard",{headers:{cookie:maker.cookie}})).status).toBe(403);
    const item=await withOrganizationContext(db,org,tx=>tx.reconciliationException.create({data:{organizationId:org,createdById:maker.data.user.id,reasonCode:"UNMATCHED_STATEMENT",description:"Missing transaction"}}));
+   const exceptionList=await fetch(base+"/organizations/"+org+"/reconciliation-exceptions?limit=1",{headers:{cookie:reviewer.cookie}});
+   expect(exceptionList.status).toBe(200);
+   const exceptionPage=await exceptionList.json() as {exceptions:Array<{id:string}>;nextCursor:string|null};
+   expect(exceptionPage.exceptions.map(x=>x.id)).toContain(item.id);
+   expect(exceptionPage.exceptions).toHaveLength(1);
    const url=base+"/organizations/"+org+"/reconciliation-exceptions/"+item.id+"/decision";
    const call=(cookie:string,decision:string)=>fetch(url,{method:"POST",headers:{cookie,"content-type":"application/json"},body:JSON.stringify({decision,comment:"Reviewed supporting evidence"})});
    expect((await call(maker.cookie,"APPROVE")).status).toBe(403);
