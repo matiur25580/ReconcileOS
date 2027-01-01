@@ -153,6 +153,20 @@ the exception to IN_REVIEW. The queue currently displays the first API page; cur
 load-more, actor display names, and browser E2E coverage remain planned improvements.
 
 
+## Containerized local development
+
+Requirements: Docker Engine with the Compose plugin. From the repository root:
+
+~~~sh
+docker compose up --build
+~~~
+
+Open the React workspace at http://localhost:5173, the API health endpoint at http://localhost:4000/api/v1/health, and the OpenAPI JSON at http://localhost:4000/api/v1/openapi.json. Compose waits for PostgreSQL health, then the API container generates both Prisma clients, applies committed migrations, emits the Prisma 8 contract and starts the API. The web container proxies `/api` requests to the API service over the Compose network.
+
+The default database password is intentionally a local-development convenience. Set `POSTGRES_PASSWORD` in a local, untracked `.env` file before starting if desired. Data persists in the `reconcileos-postgres` named volume. To reset this local database, run `docker compose down -v` (this permanently deletes the volume's data).
+
+**Local development only:** this Compose setup uses the database owner account for migrations and API access, runs the API in development mode so cookies work over localhost HTTP, and publishes development ports on loopback. It is not a production deployment template. Production requires separate migration/runtime roles, TLS, secret management, backups, shared rate limiting, and operational monitoring.
+
 ## Database development setup
 
 Use Node.js 22.18 or newer and PostgreSQL 15 or newer. Set `DATABASE_URL` to a PostgreSQL connection string, then generate the typed client before typechecking or building:
