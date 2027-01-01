@@ -32,6 +32,24 @@ describe.skipIf(!databaseUrl)("PostgreSQL shared rate-limit store", () => {
     }
   });
 
+  it("preserves every increment under concurrent requests across independent instances", async () => {
+    const key = `integration-test:concurrent:${randomUUID()}`;
+    const increments = 40;
+    try {
+      const responses = await Promise.all(
+        Array.from({ length: increments }, (_, index) =>
+          (index % 2 === 0 ? firstInstance : secondInstance).increment(key),
+        ),
+      );
+
+      expect(responses).toHaveLength(increments);
+      expect(Math.max(...responses.map((response) => response.totalHits))).toBe(increments);
+      expect(new Set(responses.map((response) => response.totalHits)).size).toBe(increments);
+    } finally {
+      await firstInstance.resetKey(key);
+    }
+  });
+
   it("resets an individual key without affecting another counter", async () => {
     const keyA = `integration-test:${randomUUID()}`;
     const keyB = `integration-test:${randomUUID()}`;
